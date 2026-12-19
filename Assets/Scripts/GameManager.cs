@@ -138,7 +138,9 @@ public class GameManager : MonoBehaviour
             { "mutton",       ShapeSprite((u, v) => Mathf.Abs(u) + Mathf.Abs(v) < 0.95f) },                               // diamond
             { "sotong",       ShapeSprite(StarInside) },                                                                   // star
             { "telur",        ShapeSprite((u, v) => (u / 0.68f) * (u / 0.68f) + (v / 0.92f) * (v / 0.92f) < 1f) },        // oval
-            { "telur_mata",   ShapeSprite((u, v) => Mathf.Abs(v) < 0.86f && 0.866f * Mathf.Abs(u) + 0.5f * Mathf.Abs(v) < 0.86f) }, // hexagon
+            { "peria",        ShapeSprite((u, v) => Mathf.Abs(v) < 0.86f && 0.866f * Mathf.Abs(u) + 0.5f * Mathf.Abs(v) < 0.86f) }, // hexagon
+            { "tandoori",     ShapeSprite((u, v) => u * u + v * v < 0.85f && v > -0.1f) },                                 // half disc
+            { "lambshank",    ShapeSprite((u, v) => v > -0.8f && v < 0.8f && Mathf.Abs(u) < 0.35f + (v + 0.8f) * 0.35f) }, // trapezoid
             { "bendi",        ShapeSprite((u, v) => CapsuleInside((u - v) * 0.7071f, (u + v) * 0.7071f)) },                // slanted pill
             { "cabbage",      ShapeSprite((u, v) => (Mathf.Abs(u) < 0.3f && Mathf.Abs(v) < 0.9f) || (Mathf.Abs(v) < 0.3f && Mathf.Abs(u) < 0.9f)) }, // plus
             { "papadam",      ShapeSprite((u, v) => u * u + v * v < 0.85f && (u - 0.42f) * (u - 0.42f) + v * v > 0.6f) },  // crescent
@@ -482,6 +484,7 @@ public class GameManager : MonoBehaviour
     {
         var cgo = new GameObject("Canvas", typeof(RectTransform));
         canvas = cgo.AddComponent<Canvas>(); canvas.renderMode = RenderMode.ScreenSpaceCamera; canvas.worldCamera = cam; canvas.planeDistance = 1f;
+        canvas.sortingOrder = 500; // always above the sprites (customers use sorting order 10), so popups and the pause menu are never hidden
         var scaler = cgo.AddComponent<CanvasScaler>(); scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         scaler.referenceResolution = new Vector2(1920, 1080); scaler.matchWidthOrHeight = 0.5f;
         canvasRect = (RectTransform)cgo.transform;
@@ -706,6 +709,8 @@ public class GameManager : MonoBehaviour
     public string DebugBackdropInfo() { return backdrop == null ? "none" : "worldY=" + backdrop.position.y.ToString("F2") + " scale=" + backdrop.localScale.x.ToString("F1") + "x" + backdrop.localScale.y.ToString("F1"); }
     public void DebugOpenHelp() { ShowHelp(); }
     public void DebugBackToMenu() { ShowMainMenu(); }
+    public void DebugPause() { OpenPause(); }
+    public void DebugPopup() { ShowPopup(T.hud.leftAngry, new Color(1f, 0.4f, 0.4f)); }
     public int DebugScore() { return score; }
     public int DebugCustomersLeaving() { return custs.Count(c => c.leaving); }
     public bool DebugFrontPending() { return serveAt >= 0f; }

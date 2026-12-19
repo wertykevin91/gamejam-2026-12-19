@@ -4,7 +4,8 @@ Legend: **[PROPOSED]** = my suggested default, please approve or change. **[OPEN
 
 ## 0. Project
 - Unity project at `C:\Users\User\claude-projects\My project`.
-- **Current phase: prototype.** Use stock Unity assets (primitives, free built-in shapes, placeholder audio) to test the gameplay loop. Final art and sound come later.
+- **Current phase: art polish.** The gameplay loop is working. Hand-drawn art is in (see section 2). The stall and the ingredient shapes are still placeholders. Sound is still generated in code.
+- Numbers live in `Assets/Resources/game-params.json`, text in `game-text.json`, customers and ingredients in `customers.json`. Edit those, not the code.
 
 ## 1. Technical
 - Built in Unity, exported as WebGL with an `index.html`; deployable and testable in a browser.
@@ -15,9 +16,11 @@ Legend: **[PROPOSED]** = my suggested default, please approve or change. **[OPEN
 - In the browser build, block Space and Backspace from scrolling or navigating the page. Unlock audio on the first key press in the menu.
 
 ## 2. Art direction
-- 3D look. Setting: a nasi kandar restaurant, used as the background.
-- The server is a tiger. Customers are different animals native to Malaysia.
-- Prototype: capsules or cubes stand in for the tiger and customers, with simple coloured materials.
+- Style: 1970s-80s Lat (Kampung Boy): hand-drawn nib and brush linework, warm, caricatured, lived-in kampung details.
+- Setting: an outdoor kampung street. Customers walk to a yellow minibus and board it when they leave.
+- Scene is 3D with flat camera-facing sprites: tiger server, 8 animal customers, Oyen, minibus and a backdrop picture. The stall is still a placeholder block.
+- Art is generated one image at a time (about US$0.04 each) and keyed to transparent. Sources and scripts are in `ArtSource/`; unused images go to `ArtSource/archive/`, never deleted.
+- UI font: Luckiest Guy (Apache 2.0), white with a black outline. Selected menu items are black on a yellow bar. All new text must use this style.
 
 ## 3. Theme
 - Culturally Malaysian, focused on Malaysian food.
@@ -30,7 +33,8 @@ Legend: **[PROPOSED]** = my suggested default, please approve or change. **[OPEN
 ### 3a. Ingredients, customers and Oyen **[PROPOSED]** (all values are starting points to tune in playtesting)
 
 **Ingredients and buttons** (all halal)
-- There are 13 ingredients in `customers.json`: nasi, nasi biryani, ayam goreng, daging (beef), mutton, sotong, telur, telur mata, bendi, cabbage, papadam, kuah and sambal. Each has a group (rice, meat, seafood, egg, vegetable, side, sauce).
+- There are 15 ingredients in `customers.json`: nasi, nasi biryani, ayam goreng, daging (beef), mutton, tandoori chicken, lamb shank, sotong, telur, bendi, peria, cabbage, papadam, kuah and sambal. Each has a group (rice, meat, seafood, egg, vegetable, side, sauce). Telur mata was removed.
+- Each ingredient has its own shape (placeholder for final art). A new ingredient needs a shape in `BuildSprites`.
 - Only 8 are on screen at a time. The **8 button slots are fixed**: the box position, the key and the sound never change.
 
 | Slot | Key | Note |
@@ -45,7 +49,7 @@ Legend: **[PROPOSED]** = my suggested default, please approve or change. **[OPEN
 | 8 | P | high C |
 
 - **Which ingredient sits on which slot is shuffled for each customer**, when that customer reaches the front of the line. The player must read the labels each time instead of relying on muscle memory. The note stays with the slot, so a given ingredient sounds different from customer to customer.
-- Layout rule: the slots always contain every unique ingredient of the current order. The rest are decoys, taken first from the same group as an order ingredient (for example mutton or daging next to ayam, telur mata next to telur, nasi biryani next to nasi) and then from anything else. No duplicates on screen. This keeps similar-looking choices that cause confusion.
+- Layout rule: the slots always contain every unique ingredient of the current order. The rest are decoys, taken first from the same group as an order ingredient (for example mutton, daging or tandoori next to ayam, peria next to bendi, nasi biryani next to nasi) and then from anything else. No duplicates on screen. This keeps similar-looking choices that cause confusion.
 - Repeat ingredients (for example nasi twice) use the same button pressed twice.
 - Ingredients you have not used in an order are still valid decoys, so every animal can have a different mix on screen.
 
@@ -60,12 +64,13 @@ Legend: **[PROPOSED]** = my suggested default, please approve or change. **[OPEN
 
 **Customers**
 - All customer data (patience, happy/angry %, first stage, and orders) lives in `Assets/Resources/customers.json`. Edit that file to tune; the plan does not repeat the values.
-- Each animal has **2 possible orders**. One is picked at random when the customer spawns, so players cannot memorise by animal. Both orders for an animal share most ingredients, so the player has to read the bubble.
+- Each animal has **3 possible orders**. One is picked at random when the customer spawns, so players cannot memorise by animal. Both orders for an animal share most ingredients, so the player has to read the bubble.
 - Animals: Kancil, Tenggiling, Kenyalang, Memerang, Monyet Belanda, Orang Utan, Beruang Madu, Tapir.
+- The bubble shows the dish name only, not the animal name.
 - Later stages can multiply every patience value by a number below 1 (for example 1.0 for breakfast down to 0.7 for late night supper) as part of the difficulty ramp.
 
 **Super customer: Oyen (orange cat)**
-- Orders need **6 ingredients** (the big reward justifies it), with 2 possible orders, listed in `customers.json`. Patience 10 s, happy +25%, angry -25%.
+- Orders need **6 ingredients** (the big reward justifies it), with 3 possible orders, listed in `customers.json`. Patience 10 s, happy +25%, angry -25%.
 - Appears from stage 2, about 10% chance per new customer, never more than one on screen. Visibly special (golden glow or sparkle).
 - If Oyen is served correctly while happy, the player gets **Double Points for 10 seconds**: every order served in that window scores 2x (the doubling is applied after all the modifiers).
 - Serving Oyen while neutral gives just his normal points. Serving him angry gives his normal penalty. No buff in either case.
@@ -96,18 +101,20 @@ Legend: **[PROPOSED]** = my suggested default, please approve or change. **[OPEN
 - The 5-second timer starts when the customer reaches the front of the line.
 - Customer mood goes happy → neutral → angry based on how long they have waited (for example, 0-10 s, 10-20 s, 20 s+). Tune in playtesting.
 - A wrong key is not added to the selection, so there is nothing to discard. The -25% is charged once per wrong key press.
-- Serving (Space) a wrong or incomplete selection gives 0 points and the customer walks away angry. no extra penalty
+- Orders are **served automatically** a moment (0.25 s) after the last correct ingredient is keyed, with the ka-ching. There is no serve key. Wrong keys are rejected, so a completed selection is always correct.
 - If the player chose a few items and made a mistake, they can discard the current selection (G) at the cost of 10% of base points.
 
 ## 5. Controls
 | Input | Action |
 |---|---|
 | Q W E R U I O P | The 8 ingredients, laid out like piano keys |
-| Space | Serve to customer |
 | G | Discard current selection |
 | Backspace | Pause |
 
 - The menu is fully navigable by keyboard. Arrow keys to move, Enter to select, Backspace to go back (consistent with pause).
+- The main menu has Classic, Endless and **How to play**, a help screen listing these controls.
+- A pressed ingredient button shrinks and gets a yellow outline while held.
+- Popups ("Left angry", points) and the pause menu draw above all sprites.
 
 ## 6. Game modes
 **Classic**
@@ -122,7 +129,7 @@ Legend: **[PROPOSED]** = my suggested default, please approve or change. **[OPEN
 
 ## 7. Menu and UI
 **Flow**
-- The game opens on a menu where the player picks Classic or Endless.
+- The game opens on a menu where the player picks Classic, Endless or How to play.
 - On selection, the menu fades out and the game UI fades in. The background is already loaded behind the menu. Customers start walking in when the stage starts.
 - Pause offers "end mode" or "reset":
   - End mode shows Game Over, then returns straight to the main menu.
@@ -132,25 +139,26 @@ Legend: **[PROPOSED]** = my suggested default, please approve or change. **[OPEN
 **Screen layout**
 - Top 15%: timer and score.
 - Middle: the customer line-up. The food stall is on the left.
-- Bottom 25%: the ingredient choices with their keyboard keys.
-- Right side: a box listing the ingredients the current order needs.
+- Bottom 25%: the ingredient choices with their keyboard keys. Each shows a shape, the food name and the key.
+- A horizontal strip of shapes above the buttons shows the current order, so the player does not have to look away from the buttons. The shape of a pressed food gets a tick. No numbers and no names in the strip.
+- Order bubbles sit in one row above the line-up (dark card, dish name, patience bar).
+- A clock tick plays in the last 15 seconds.
 
-**Feedback marks in the order box**
-- Correct ingredient in the correct position: double blue tick.
-- Correct ingredient in the wrong position: single green tick.
-- Wrong ingredient: a red cross. Colour-blind players can still tell the marks apart by shape (double tick, single tick, cross).
+**Feedback in the order strip**
+- A green tick appears on the shape of each food the player has pressed, so the remaining ones are obvious.
+- A wrong key is rejected, buzzes and costs points. It is never added to the selection.
 
 ## 8. Sound
 - Every key press makes a nice, punchy sound, so the player knows which key they pressed.
 - Ingredient keys map to notes: 1, b2, 3, 4, 5, b6, b7, starting with 1 = C.
 - The 8th key (P) plays the high 1 (high C). The plan listed only 7 notes for 8 keys.
-- Space (serve): "ka-ching".
+- Auto-serve: "ka-ching", which tells the player the next order is coming.
 - G (discard): paper crumpling.
 - Prototype: use free or placeholder tones until final sound is made.
 
 ## 9. Prototype checklist (stock assets)
-1. Menu with Classic and Endless, keyboard navigable.
-2. Background scene, a stall, a tiger and customer placeholders.
+1. Menu with Classic, Endless and How to play, keyboard navigable.
+2. Background scene, a stall, a tiger and customers (hand-drawn sprites).
 3. 8 ingredient keys with sound and on-screen labels.
 4. Order generation, the line of up to 5 customers, and the order bubble.
 5. Scoring, timer, thresholds and the pause menu.
