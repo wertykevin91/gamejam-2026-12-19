@@ -149,7 +149,25 @@ public class GameManager : MonoBehaviour
         };
     }
 
-    Sprite ShapeOf(string id) { return shapes != null && shapes.TryGetValue(id, out var s) ? s : whiteSprite; }
+    // Painted ingredient art (Resources/Art/ing_<id>.png) if present, otherwise the placeholder silhouette.
+    Dictionary<string, Sprite> foodArt = new Dictionary<string, Sprite>();
+    Sprite ShapeOf(string id)
+    {
+        if (!foodArt.TryGetValue(id, out var art))
+        {
+            var tex = Resources.Load<Texture2D>("Art/ing_" + id);
+            art = null;
+            if (tex != null)
+            {
+                tex.filterMode = FilterMode.Bilinear; tex.wrapMode = TextureWrapMode.Clamp;
+                art = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f);
+            }
+            foodArt[id] = art;
+        }
+        if (art != null) return art;
+        return shapes != null && shapes.TryGetValue(id, out var s) ? s : whiteSprite;
+    }
+    bool HasFoodArt(string id) { ShapeOf(id); return foodArt.TryGetValue(id, out var a) && a != null; }
 
     // u and v run from -1 to 1 across the sprite. 2x2 supersampling keeps the edges smooth.
     static Sprite ShapeSprite(Func<float, float, bool> inside)
@@ -248,6 +266,19 @@ public class GameManager : MonoBehaviour
         return m;
     }
 
+    // Applies a tiling texture from Resources/Art to a primitive (tint stays white so the picture shows as drawn). No-op if the texture is missing.
+    void ApplyTexture(GameObject g, string artName, float tilesX, float tilesY, Color tint)
+    {
+        var tex = Resources.Load<Texture2D>("Art/" + artName);
+        if (tex == null) return;
+        tex.wrapMode = TextureWrapMode.Repeat; tex.filterMode = FilterMode.Bilinear;
+        var m = g.GetComponent<Renderer>().material;
+        m.color = tint; if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", tint);
+        m.mainTexture = tex; if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", tex);
+        m.mainTextureScale = new Vector2(tilesX, tilesY);
+        if (m.HasProperty("_BaseMap")) m.SetTextureScale("_BaseMap", new Vector2(tilesX, tilesY));
+    }
+
     GameObject Prim(PrimitiveType type, string name, Vector3 pos, Vector3 scale, Color c, Transform parent = null)
     {
         var g = GameObject.CreatePrimitive(type);
@@ -281,11 +312,12 @@ public class GameManager : MonoBehaviour
         stall.position = new Vector3(-5.9f, 0f, 0.6f);
         stall.rotation = Quaternion.Euler(0f, -35f, 0f);
         var wood = new Color(0.45f, 0.27f, 0.14f);
-        Prim(PrimitiveType.Cube, "Counter", new Vector3(0f, 0.6f, 0f), new Vector3(2.4f, 1.2f, 1.8f), wood, stall);
-        Prim(PrimitiveType.Cube, "CounterTop", new Vector3(0f, 1.22f, 0f), new Vector3(2.6f, 0.1f, 2f), new Color(0.62f, 0.4f, 0.22f), stall);
-        Prim(PrimitiveType.Cube, "Roof", new Vector3(0f, 3.9f, 0f), new Vector3(3.8f, 0.2f, 2.6f), new Color(0.7f, 0.15f, 0.15f), stall);
+        // painted textures (Resources/Art): planks for the booth, thatch for the roof. Without them the flat colours stay.
+        ApplyTexture(Prim(PrimitiveType.Cube, "Counter", new Vector3(0f, 0.6f, 0f), new Vector3(2.4f, 1.2f, 1.8f), wood, stall), "floor_wood_planks", 2f, 1f, Color.white);
+        ApplyTexture(Prim(PrimitiveType.Cube, "CounterTop", new Vector3(0f, 1.22f, 0f), new Vector3(2.6f, 0.1f, 2f), new Color(0.62f, 0.4f, 0.22f), stall), "floor_wood_planks", 2f, 2f, new Color(1f, 0.92f, 0.8f));
+        ApplyTexture(Prim(PrimitiveType.Cube, "Roof", new Vector3(0f, 3.9f, 0f), new Vector3(3.8f, 0.2f, 2.6f), new Color(0.7f, 0.15f, 0.15f), stall), "roof_thatch_center", 3f, 2f, Color.white);
         for (int s = -1; s <= 1; s += 2)
-            Prim(PrimitiveType.Cylinder, "Post", new Vector3(s * 1.8f, 1.95f, 1.1f), new Vector3(0.14f, 1.95f, 0.14f), wood, stall);
+            ApplyTexture(Prim(PrimitiveType.Cylinder, "Post", new Vector3(s * 1.8f, 1.95f, 1.1f), new Vector3(0.14f, 1.95f, 0.14f), wood, stall), "floor_wood_planks", 1f, 3f, Color.white);
         string[] potCols = { "c0392b", "e67e22", "27ae60", "f1c40f" };
         for (int i = 0; i < 4; i++)
         {
@@ -880,6 +912,7 @@ public class GameManager : MonoBehaviour
             var d = ing[layout[i]];
             btnName[i].text = ShortName(d.name);
             btnShape[i].sprite = ShapeOf(layout[i]); btnShape[i].enabled = true;
+            btnShape[i].color = HasFoodArt(layout[i]) ? Color.white : new Color(0.12f, 0.09f, 0.08f);   // painted art keeps its own colours
             btnBg[i].color = GroupColor(d.group);
         }
         RefreshOrderBox(c);
@@ -963,6 +996,9 @@ public class GameManager : MonoBehaviour
         else
         {
             var pool = data.customers.Where(c => c.minStage <= lvl).ToArray();
+            // the newcomer joins the back of the line, so never pick the same animal as the one standing there (no two orang utan side by side)
+            var last = custs.LastOrDefault(c => !c.leaving);
+            if (last != null && pool.Length > 1) pool = pool.Where(c => c.id != last.def.id).ToArray();
             def = pool[UnityEngine.Random.Range(0, pool.Length)];
         }
         var order = def.orders[UnityEngine.Random.Range(0, def.orders.Length)];
@@ -1083,7 +1119,7 @@ public class GameManager : MonoBehaviour
             r.card.gameObject.SetActive(true);
             float x0 = startX + i * (cardW + gap);
             r.card.anchorMin = new Vector2(x0, 0.04f); r.card.anchorMax = new Vector2(x0 + cardW, 0.96f);
-            r.icon.sprite = ShapeOf(c.ids[i]); r.icon.color = GroupColor(ing[c.ids[i]].group); r.icon.enabled = true;
+            r.icon.sprite = ShapeOf(c.ids[i]); r.icon.color = HasFoodArt(c.ids[i]) ? Color.white : GroupColor(ing[c.ids[i]].group); r.icon.enabled = true;
             r.tick1.enabled = mark[i] >= 1;
             r.tick2.enabled = mark[i] == 2;
             if (mark[i] == 2) r.tick1.color = r.tick2.color = new Color(0.3f, 0.6f, 1f);
