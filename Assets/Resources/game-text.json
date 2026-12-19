@@ -1,0 +1,55 @@
+{
+  "gameTitle": "NASI KANDAR RUSH",
+  "tagline": "Serve the right food to Malaysia's hungriest animals!",
+  "wallSign": "NASI KANDAR",
+  "exitSign": "EXIT",
+  "stageNames": ["Breakfast", "Brunch", "Lunch", "Dinner", "Late Night Supper"],
+
+  "menu": {
+    "classic": "Classic  (Stage {stage}: {stageName})",
+    "endless": "Endless  (Best: {best})",
+    "help": "Up / Down to move    Enter to select    Backspace to go back"
+  },
+  "hud": {
+    "score": "Score {score} / {target}",
+    "scoreEndless": "Score {score} / {target}   (Total {total})",
+    "stageClassic": "Stage {stage}: {stageName}",
+    "stageEndless": "Endless - Round {round}",
+    "doublePoints": "DOUBLE POINTS  {seconds}s",
+    "waiting": "Waiting for customer...",
+    "wrongIngredient": "Wrong ingredient!",
+    "leftAngry": "Left angry!",
+    "zeroPoints": "0",
+    "plusPoints": "+{points}",
+    "plusPointsDoubled": "+{points}  x2",
+    "plusPointsBuff": "+{points}   DOUBLE POINTS!"
+  },
+  "pause": {
+    "title": "PAUSED",
+    "resume": "Resume",
+    "reset": "Reset stage",
+    "endMode": "End mode",
+    "resetConfirmTitle": "Reset this stage?",
+    "resetConfirmSub": "Your score for this stage will be lost.",
+    "endConfirmTitle": "End this mode?",
+    "endConfirmSub": "You will go to Game Over.",
+    "no": "No, go back",
+    "yes": "Yes"
+  },
+  "result": {
+    "gameOver": "GAME OVER",
+    "gameOverClassic": "Score: {score}",
+    "gameOverEndless": "Total score: {total}",
+    "win": "YOU WIN!",
+    "winSub": "Every stage cleared. {scoreLine}",
+    "stageCleared": "STAGE CLEARED",
+    "timesUp": "TIME'S UP",
+    "roundCleared": "ROUND CLEARED",
+    "scoreLine": "Score {score} / {target}",
+    "scoreLineTotal": "{scoreLine}    Total: {total}",
+    "nextStage": "Next: {stageName}",
+    "nextRound": "Next round (target {target})",
+    "tryAgain": "Try again",
+    "mainMenu": "Main menu"
+  }
+}

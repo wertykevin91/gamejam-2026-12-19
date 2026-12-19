@@ -50,16 +50,19 @@ public enum Mood { Happy, Neutral, Angry }
 
 public static class Rules
 {
-    public const float RoundSeconds = 60f;   // [OPEN in plan] round length per stage
-    public const float SlowSeconds = 5f;     // slower than this at the front = 50% points
-    public const float BuffSeconds = 10f;
+    // Set once at startup from Resources/game-params.json (defaults apply if the file is missing).
+    public static GameParams P = new GameParams();
+
+    public static float RoundSeconds => P.round.roundSeconds;
+    public static float SlowSeconds => P.round.slowSeconds;
+    public static float BuffSeconds => P.buff.defaultSeconds;
     public const int SlotCount = 8;
 
     public static Mood GetMood(float frontTime, float patience)
     {
         float r = frontTime / patience;
-        if (r < 0.5f) return Mood.Happy;
-        if (r < 1f) return Mood.Neutral;
+        if (r < P.scoring.moodHappyUntil) return Mood.Happy;
+        if (r < P.scoring.moodNeutralUntil) return Mood.Neutral;
         return Mood.Angry;
     }
 
@@ -83,12 +86,12 @@ public static class Rules
                             float happyPct, float angryPct, int wrongKeys, int discards,
                             float frontTime, bool doublePoints)
     {
-        float mod = (inOrder ? 10f : 0f)
+        float mod = (inOrder ? P.scoring.inOrderBonusPercent : 0f)
                   + (mood == Mood.Happy ? happyPct : mood == Mood.Angry ? -angryPct : 0f)
-                  - wrongKeys * 25f
-                  - discards * 10f;
+                  - wrongKeys * P.scoring.wrongKeyPenaltyPercent
+                  - discards * P.scoring.discardPenaltyPercent;
         float pts = length * basePerIngredient * Mathf.Max(0f, 1f + mod / 100f);
-        if (frontTime > SlowSeconds) pts *= 0.5f;
+        if (frontTime > SlowSeconds) pts *= P.scoring.slowMultiplier;
         if (doublePoints) pts *= 2f;
         return Mathf.RoundToInt(pts);
     }

@@ -9,16 +9,23 @@ using UnityEngine.UI;
 // so there is nothing to hand-wire in the scene. Data comes from Resources/customers.json.
 public class GameManager : MonoBehaviour
 {
-    // ---------- tunables (prototype defaults, tune freely) ----------
-    const int MaxLine = 5;
-    const float SpawnGap = 0.9f;
-    const float WalkSpeed = 5f;
-    const float LineStartX = -2.8f, LineSpacing = 1.65f, SpawnX = 9.5f;
-    static readonly string[] StageNames = { "Breakfast", "Brunch", "Lunch", "Dinner", "Late Night Supper" };
-    static readonly float[] PatienceMult = { 1f, 0.9f, 0.85f, 0.78f, 0.7f };
-    static readonly int[] ClassicTarget = { 150, 250, 350, 480, 620 };
-    const int EndlessBaseTarget = 150;
-    const float EndlessGrowth = 1.25f;
+    // ---------- tunables: all of these now come from Resources/game-params.json (see GameConfig.cs for defaults) ----------
+    GameParams P => Rules.P;
+    int MaxLine => P.round.maxCustomersInLine;
+    float SpawnGap => P.round.spawnGapSeconds;
+    float WalkSpeed => P.movement.walkSpeed;
+    float LineStartX => P.movement.lineStartX;
+    float LineSpacing => P.movement.lineSpacing;
+    float SpawnX => P.movement.spawnX;
+    float DoorX => P.movement.doorX;
+    float DoorZ => P.movement.doorZ;
+    float LeaveSpeed => P.movement.leaveSpeed;
+    float[] PatienceMult => P.stages.patienceMultiplier;
+    int[] ClassicTarget => P.stages.classicTarget;
+    int EndlessBaseTarget => P.endless.baseTarget;
+    float EndlessGrowth => P.endless.growth;
+    GameText T = new GameText();                       // all player-facing text, from Resources/game-text.json
+    string StageName(int s) => T.StageName(s);
     static readonly Key[] SlotKeys = { Key.Q, Key.W, Key.E, Key.R, Key.U, Key.I, Key.O, Key.P };
     static readonly string[] SlotLabels = { "Q", "W", "E", "R", "U", "I", "O", "P" };
 
@@ -28,12 +35,12 @@ public class GameManager : MonoBehaviour
     {
         public CustomerDef def; public OrderDef order; public string[] ids;
         public bool isSuper, atFront, leaving;
-        public float patience, frontTime, leaveT;
+        public float patience, frontTime, leaveT, vanishT;
         public GameObject go; public float baseY;
         public RectTransform bubble; public Image bubbleBg; public Text bubbleText; public RectTransform bar;
     }
 
-    class Row { public Image icon; public Text name; public Image tick1, tick2; }
+    class Row { public RectTransform card; public Image icon; public Text name; public Image tick1, tick2; }
 
     // ---------- data ----------
     GameDataRoot data;
@@ -44,17 +51,18 @@ public class GameManager : MonoBehaviour
     CanvasGroup hudGroup, panelGroup;
     GameObject panelRoot;
     Text panelTitle, panelSub; Text[] panelItems = new Text[4];
-    Text timerText, scoreText, stageText, buffText, popupText, boxTitle, boxSel, wrongText;
+    Text timerText, scoreText, stageText, buffText, popupText, boxTitle, wrongText;
     Image buffBar, timerFill; Image[] btnBg = new Image[8], btnShape = new Image[8]; Text[] btnName = new Text[8];
     Dictionary<string, Sprite> shapes;
     Row[] rows = new Row[6]; Image crossImg;
     GameObject orderBox;
     Sprite tickSprite, crossSprite, whiteSprite;
     Transform bubbleRoot;
-    Transform oyenStar;
+    Transform oyenStar, doorPivot; float doorAngle;
 
     // ---------- audio ----------
-    AudioSource audioSrc; AudioClip[] notes = new AudioClip[8]; AudioClip kaching, crumple, buzz, blip, fanfare;
+    AudioSource audioSrc; AudioClip[] notes = new AudioClip[8]; AudioClip kaching, crumple, buzz, blip, fanfare, tickClip, tockClip;
+    int lastTickSecond = -1;
 
     // ---------- state ----------
     State state = State.Menu;
@@ -91,6 +99,8 @@ public class GameManager : MonoBehaviour
 
     void Start()
     {
+        Rules.P = GameParams.Load();
+        T = GameText.Load();
         data = GameDataRoot.Load();
         if (data == null) { enabled = false; return; }
         ing = data.ingredients.ToDictionary(i => i.id);
@@ -215,6 +225,7 @@ public class GameManager : MonoBehaviour
         audioSrc = gameObject.AddComponent<AudioSource>();
         for (int i = 0; i < 8; i++) notes[i] = Sfx.Note(i);
         kaching = Sfx.Kaching(); crumple = Sfx.Crumple(); buzz = Sfx.Buzz(); blip = Sfx.Blip(); fanfare = Sfx.Fanfare();
+        tickClip = Sfx.Tick(false); tockClip = Sfx.Tick(true);
     }
 
     void Play(AudioClip c, float vol = 1f) { if (c != null) audioSrc.PlayOneShot(c, vol); }
@@ -246,7 +257,7 @@ public class GameManager : MonoBehaviour
         if (cam == null) { var cg = new GameObject("Main Camera", typeof(Camera)); cg.tag = "MainCamera"; cam = cg.GetComponent<Camera>(); }
         cam.orthographic = false; cam.fieldOfView = 40f;
         cam.transform.position = new Vector3(0f, 2.6f, -12f);
-        cam.transform.rotation = Quaternion.Euler(6f, 0f, 0f);
+        cam.transform.rotation = Quaternion.Euler(8.2f, 0f, 0f);
         cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = new Color(0.16f, 0.12f, 0.1f);
 
         var root = new GameObject("World").transform;
@@ -256,7 +267,7 @@ public class GameManager : MonoBehaviour
         // sign
         var sign = new GameObject("Sign"); sign.transform.SetParent(root, false);
         sign.transform.position = new Vector3(3.2f, 4.1f, 6.6f);
-        var tm = sign.AddComponent<TextMesh>(); tm.text = "NASI KANDAR"; tm.font = font; tm.fontSize = 90; tm.characterSize = 0.1f;
+        var tm = sign.AddComponent<TextMesh>(); tm.text = T.wallSign; tm.font = font; tm.fontSize = 90; tm.characterSize = 0.1f;
         tm.anchor = TextAnchor.MiddleCenter; tm.color = new Color(0.55f, 0.1f, 0.1f);
         sign.GetComponent<MeshRenderer>().sharedMaterial = font.material;
         // stall (left), turned toward the camera so the whole tiger server can be seen
@@ -297,6 +308,20 @@ public class GameManager : MonoBehaviour
         Prim(PrimitiveType.Sphere, "Nose", new Vector3(0f, 2.1f, -0.47f), Vector3.one * 0.12f, new Color(0.35f, 0.12f, 0.12f), tiger);
         for (int i = -1; i <= 1; i++)
             Prim(PrimitiveType.Cube, "HeadStripe", new Vector3(i * 0.12f, 2.5f + (i == 0 ? 0.02f : 0f), -0.33f), new Vector3(0.04f, 0.16f, 0.04f), dark, tiger);
+
+        // exit door in the back wall, directly north of the front-of-line spot. The leaf swings open when a customer leaves.
+        var doorWood = new Color(0.3f, 0.18f, 0.1f);
+        Prim(PrimitiveType.Cube, "DoorFrame", new Vector3(DoorX, 1.75f, 6.66f), new Vector3(2.3f, 3.6f, 0.14f), doorWood, root);
+        Prim(PrimitiveType.Cube, "Doorway", new Vector3(DoorX, 1.6f, 6.7f), new Vector3(1.9f, 3.2f, 0.14f), new Color(0.04f, 0.03f, 0.03f), root);
+        doorPivot = new GameObject("DoorPivot").transform; doorPivot.SetParent(root, false);
+        doorPivot.position = new Vector3(DoorX - 0.9f, 0f, 6.55f);     // hinge on the left edge
+        Prim(PrimitiveType.Cube, "DoorLeaf", new Vector3(0.9f, 1.6f, 0f), new Vector3(1.8f, 3.2f, 0.08f), new Color(0.55f, 0.3f, 0.15f), doorPivot);
+        Prim(PrimitiveType.Sphere, "DoorHandle", new Vector3(1.6f, 1.5f, -0.07f), Vector3.one * 0.14f, new Color(0.95f, 0.8f, 0.3f), doorPivot);
+        var exitSign = new GameObject("ExitSign"); exitSign.transform.SetParent(root, false);
+        exitSign.transform.position = new Vector3(DoorX, 3.95f, 6.5f);
+        var et = exitSign.AddComponent<TextMesh>(); et.text = T.exitSign; et.font = font; et.fontSize = 90; et.characterSize = 0.07f;
+        et.anchor = TextAnchor.MiddleCenter; et.color = new Color(0.1f, 0.6f, 0.25f);
+        exitSign.GetComponent<MeshRenderer>().sharedMaterial = font.material;
 
         // decor tables
         for (int i = 0; i < 3; i++)
@@ -394,26 +419,29 @@ public class GameManager : MonoBehaviour
             MakeText(badge.transform, SlotLabels[i], 32, TextAnchor.MiddleCenter, Color.white, Vector2.zero, Vector2.one);
         }
 
-        // order box (right side)
-        orderBox = new GameObject("OrderBox", typeof(RectTransform)); orderBox.transform.SetParent(hud.transform, false);
-        var ort = (RectTransform)orderBox.transform; ort.anchorMin = new Vector2(0.78f, 0.28f); ort.anchorMax = new Vector2(0.99f, 0.83f); ort.offsetMin = ort.offsetMax = Vector2.zero;
+        // recipe strip: sits directly above the button row, so the eyes only hop a short way up and down.
+        // One card per ingredient: big shape, name under it, tick(s) overlaid on the shape. Cards are re-centred per order.
+        orderBox = new GameObject("RecipeStrip", typeof(RectTransform)); orderBox.transform.SetParent(hud.transform, false);
+        var ort = (RectTransform)orderBox.transform; ort.anchorMin = new Vector2(0.03f, 0.255f); ort.anchorMax = new Vector2(0.97f, 0.40f); ort.offsetMin = ort.offsetMax = Vector2.zero;
         MakeImage(orderBox.transform, new Color(0.08f, 0.06f, 0.05f, 0.82f), Vector2.zero, Vector2.one);
-        boxTitle = MakeText(orderBox.transform, "", 28, TextAnchor.MiddleCenter, new Color(1f, 0.9f, 0.6f), new Vector2(0, 0.88f), new Vector2(1, 1));
+        boxTitle = MakeText(orderBox.transform, "", 30, TextAnchor.MiddleCenter, new Color(1f, 0.9f, 0.6f), new Vector2(0.02f, 0.3f), new Vector2(0.98f, 0.7f));
         for (int i = 0; i < 6; i++)
         {
-            float y1 = 0.86f - i * 0.115f, y0 = y1 - 0.105f;
             var r = new Row();
-            r.icon = MakeImage(orderBox.transform, Color.white, new Vector2(0.03f, y0), new Vector2(0.19f, y1));
+            var card = new GameObject("Card" + i, typeof(RectTransform)); card.transform.SetParent(orderBox.transform, false);
+            var crt = (RectTransform)card.transform; crt.anchorMin = new Vector2(0, 0.04f); crt.anchorMax = new Vector2(0.14f, 0.96f); crt.offsetMin = crt.offsetMax = Vector2.zero;
+            r.card = crt;
+            r.icon = MakeImage(card.transform, Color.white, new Vector2(0.1f, 0.3f), new Vector2(0.9f, 1f));
             r.icon.preserveAspect = true; r.icon.enabled = false;
-            r.name = MakeText(orderBox.transform, "", 26, TextAnchor.MiddleLeft, Color.white, new Vector2(0.21f, y0), new Vector2(0.64f, y1));
-            Fit(r.name, 14, 26);
-            r.tick1 = MakeImage(orderBox.transform, Color.white, new Vector2(0.65f, y0), new Vector2(0.81f, y1), tickSprite);
-            r.tick2 = MakeImage(orderBox.transform, Color.white, new Vector2(0.81f, y0), new Vector2(0.97f, y1), tickSprite);
+            r.name = MakeText(card.transform, "", 24, TextAnchor.MiddleCenter, Color.white, new Vector2(0f, 0f), new Vector2(1f, 0.3f));
+            Fit(r.name, 12, 24);
+            // ticks sit on the lower-right corner of the shape, right beside the food that was pressed
+            r.tick1 = MakeImage(card.transform, Color.white, new Vector2(0.52f, 0.28f), new Vector2(0.82f, 0.62f), tickSprite);
+            r.tick2 = MakeImage(card.transform, Color.white, new Vector2(0.72f, 0.28f), new Vector2(1.02f, 0.62f), tickSprite);
             rows[i] = r;
         }
-        boxSel = MakeText(orderBox.transform, "", 24, TextAnchor.MiddleCenter, new Color(0.8f, 0.8f, 0.8f), new Vector2(0, 0.0f), new Vector2(1, 0.14f));
-        crossImg = MakeImage(orderBox.transform, new Color(0.9f, 0.15f, 0.15f), new Vector2(0.3f, 0.35f), new Vector2(0.7f, 0.6f), crossSprite);
-        wrongText = MakeText(orderBox.transform, "", 30, TextAnchor.MiddleCenter, new Color(1f, 0.4f, 0.4f), new Vector2(0, 0.14f), new Vector2(1, 0.3f));
+        wrongText = MakeText(hud.transform, "", 34, TextAnchor.MiddleCenter, new Color(1f, 0.4f, 0.4f), new Vector2(0.3f, 0.465f), new Vector2(0.7f, 0.52f));
+        crossImg = MakeImage(hud.transform, new Color(0.9f, 0.15f, 0.15f), new Vector2(0.465f, 0.405f), new Vector2(0.535f, 0.465f), crossSprite);
         crossImg.gameObject.SetActive(false);
 
         // panel (menu / pause / confirm / result)
@@ -429,7 +457,7 @@ public class GameManager : MonoBehaviour
             float y1 = 0.54f - i * 0.1f;
             panelItems[i] = MakeText(panelRoot.transform, "", 52, TextAnchor.MiddleCenter, Color.white, new Vector2(0.2f, y1 - 0.09f), new Vector2(0.8f, y1));
         }
-        MakeText(panelRoot.transform, "Up / Down to move    Enter to select    Backspace to go back", 28, TextAnchor.MiddleCenter, new Color(1, 1, 1, 0.7f), new Vector2(0, 0.03f), new Vector2(1, 0.1f));
+        MakeText(panelRoot.transform, T.menu.help, 28, TextAnchor.MiddleCenter, new Color(1, 1, 1, 0.7f), new Vector2(0, 0.03f), new Vector2(1, 0.1f));
         panelRoot.SetActive(false);
     }
 
@@ -469,9 +497,9 @@ public class GameManager : MonoBehaviour
     {
         state = State.Menu; autoMenuTimer = -1f;
         ClearCustomers();
-        string classicLabel = "Classic  (Stage " + stage + ": " + StageNames[stage - 1] + ")";
-        string endlessLabel = "Endless  (Best: " + PlayerPrefs.GetInt("endless_best", 0) + ")";
-        ShowPanel("NASI KANDAR RUSH", "Serve the right food to Malaysia's hungriest animals!", new[] { classicLabel, endlessLabel },
+        string classicLabel = GameText.Fmt(T.menu.classic, "stage", stage, "stageName", StageName(stage));
+        string endlessLabel = GameText.Fmt(T.menu.endless, "best", PlayerPrefs.GetInt("endless_best", 0));
+        ShowPanel(T.gameTitle, T.tagline, new[] { classicLabel, endlessLabel },
             i => StartMode(i == 1));
     }
 
@@ -487,7 +515,7 @@ public class GameManager : MonoBehaviour
     void SetupRound()
     {
         ClearCustomers();
-        score = 0; roundTime = Rules.RoundSeconds; buffTimer = 0f; spawnTimer = 0.6f;
+        score = 0; roundTime = Rules.RoundSeconds; buffTimer = 0f; spawnTimer = 0.6f; lastTickSecond = -1;
         selection.Clear(); wrongKeys = discards = 0; popupT = 0f;
         target = endless ? Mathf.RoundToInt(EndlessBaseTarget * Mathf.Pow(EndlessGrowth, round - 1)) : ClassicTarget[stage - 1];
         for (int i = 0; i < 8; i++) { layout[i] = null; btnName[i].text = ""; btnShape[i].enabled = false; btnBg[i].color = new Color(0.6f, 0.6f, 0.6f); }
@@ -497,12 +525,12 @@ public class GameManager : MonoBehaviour
     void OpenPause()
     {
         state = State.Paused;
-        ShowPanel("PAUSED", "", new[] { "Resume", "Reset stage", "End mode" },
+        ShowPanel(T.pause.title, "", new[] { T.pause.resume, T.pause.reset, T.pause.endMode },
             i =>
             {
                 if (i == 0) Resume();
-                else if (i == 1) AskConfirm("Reset this stage?", "Your score for this stage will be lost.", () => { ClosePanel(); SetupRound(); state = State.Playing; });
-                else AskConfirm("End this mode?", "You will go to Game Over.", EndModeNow);
+                else if (i == 1) AskConfirm(T.pause.resetConfirmTitle, T.pause.resetConfirmSub, () => { ClosePanel(); SetupRound(); state = State.Playing; });
+                else AskConfirm(T.pause.endConfirmTitle, T.pause.endConfirmSub, EndModeNow);
             }, Resume);
     }
 
@@ -521,6 +549,9 @@ public class GameManager : MonoBehaviour
         else { wrongKeys++; wrongT = 0.5f; Play(buzz, 0.6f); }
         RefreshOrderBox(front);
     }
+    public string DebugTickLog = "";
+    public void DebugSetTime(float t) { roundTime = t; }
+    public void DebugServe() { var f = custs.FirstOrDefault(c => !c.leaving && c.atFront); if (f != null) Serve(f); }
     public string DebugLayout() => string.Join(",", layout.Select(l => l ?? "-"));
     public string DebugOrder() { var f = custs.FirstOrDefault(c => !c.leaving && c.atFront); return f == null ? "" : string.Join(",", f.ids); }
 #endif
@@ -528,7 +559,7 @@ public class GameManager : MonoBehaviour
     void AskConfirm(string title, string sub, Action yes)
     {
         state = State.Confirm; confirmYes = yes;
-        ShowPanel(title, sub, new[] { "No, go back", "Yes" }, i => { if (i == 1) confirmYes(); else OpenPause(); }, OpenPause);
+        ShowPanel(title, sub, new[] { T.pause.no, T.pause.yes }, i => { if (i == 1) confirmYes(); else OpenPause(); }, OpenPause);
     }
 
     void EndModeNow()
@@ -536,7 +567,7 @@ public class GameManager : MonoBehaviour
         if (endless) SaveEndlessBest(bankedScore + score);
         ClearCustomers();
         state = State.Result; autoMenuTimer = 1.6f;
-        ShowPanel("GAME OVER", endless ? "Total score: " + (bankedScore + score) : "Score: " + score, new string[0], null);
+        ShowPanel(T.result.gameOver, endless ? GameText.Fmt(T.result.gameOverEndless, "total", bankedScore + score) : GameText.Fmt(T.result.gameOverClassic, "score", score), new string[0], null);
     }
 
     void SaveEndlessBest(int total)
@@ -549,24 +580,23 @@ public class GameManager : MonoBehaviour
         ClearCustomers();
         state = State.Result;
         bool pass = score >= target;
-        string sub = "Score " + score + " / " + target;
+        string sub = GameText.Fmt(T.result.scoreLine, "score", score, "target", target);
         if (pass) Play(fanfare);
+        Action<int> retryOrMenu = i => { if (i == 0) { ClosePanel(); SetupRound(); state = State.Playing; } else ShowMainMenu(); };
         if (!endless)
         {
             if (pass && stage >= 5)
             {
                 PlayerPrefs.SetInt("classic_stage", 1); PlayerPrefs.Save(); stage = 1;
-                ShowPanel("YOU WIN!", "Every stage cleared. " + sub, new[] { "Main menu" }, i => ShowMainMenu());
+                ShowPanel(T.result.win, GameText.Fmt(T.result.winSub, "scoreLine", sub), new[] { T.result.mainMenu }, i => ShowMainMenu());
             }
             else if (pass)
             {
                 stage++; PlayerPrefs.SetInt("classic_stage", stage); PlayerPrefs.Save();
-                ShowPanel("STAGE CLEARED", sub, new[] { "Next: " + StageNames[stage - 1], "Main menu" },
-                    i => { if (i == 0) { ClosePanel(); SetupRound(); state = State.Playing; } else ShowMainMenu(); });
+                ShowPanel(T.result.stageCleared, sub, new[] { GameText.Fmt(T.result.nextStage, "stageName", StageName(stage)), T.result.mainMenu }, retryOrMenu);
             }
             else
-                ShowPanel("TIME'S UP", sub, new[] { "Try again", "Main menu" },
-                    i => { if (i == 0) { ClosePanel(); SetupRound(); state = State.Playing; } else ShowMainMenu(); });
+                ShowPanel(T.result.timesUp, sub, new[] { T.result.tryAgain, T.result.mainMenu }, retryOrMenu);
         }
         else
         {
@@ -574,13 +604,14 @@ public class GameManager : MonoBehaviour
             {
                 bankedScore += score; round++;
                 SaveEndlessBest(bankedScore);
-                ShowPanel("ROUND CLEARED", sub + "    Total: " + bankedScore, new[] { "Next round (target " + Mathf.RoundToInt(EndlessBaseTarget * Mathf.Pow(EndlessGrowth, round - 1)) + ")", "Main menu" },
-                    i => { if (i == 0) { ClosePanel(); SetupRound(); state = State.Playing; } else ShowMainMenu(); });
+                int nextTarget = Mathf.RoundToInt(EndlessBaseTarget * Mathf.Pow(EndlessGrowth, round - 1));
+                ShowPanel(T.result.roundCleared, GameText.Fmt(T.result.scoreLineTotal, "scoreLine", sub, "total", bankedScore),
+                          new[] { GameText.Fmt(T.result.nextRound, "target", nextTarget), T.result.mainMenu }, retryOrMenu);
             }
             else
             {
                 SaveEndlessBest(bankedScore + score);
-                ShowPanel("GAME OVER", sub + "    Total: " + (bankedScore + score), new[] { "Main menu" }, i => ShowMainMenu());
+                ShowPanel(T.result.gameOver, GameText.Fmt(T.result.scoreLineTotal, "scoreLine", sub, "total", bankedScore + score), new[] { T.result.mainMenu }, i => ShowMainMenu());
             }
         }
     }
@@ -618,6 +649,17 @@ public class GameManager : MonoBehaviour
         if (buffTimer > 0f) buffTimer = Mathf.Max(0f, buffTimer - dt);
         if (roundTime <= 0f) { roundTime = 0f; EndRound(); return; }
 
+        // clock ticking for the last N seconds (game-params.json: round.tickSecondsLeft). Pausing stops it, because roundTime stops.
+        int secLeft = Mathf.CeilToInt(roundTime);
+        if (secLeft <= P.round.tickSecondsLeft && secLeft != lastTickSecond)
+        {
+            lastTickSecond = secLeft;
+            Play((secLeft & 1) == 0 ? tickClip : tockClip, 0.9f);
+#if UNITY_EDITOR
+            DebugTickLog += secLeft + ",";
+#endif
+        }
+
         // spawn
         spawnTimer -= dt;
         int inLine = custs.Count(c => !c.leaving);
@@ -629,10 +671,17 @@ public class GameManager : MonoBehaviour
         {
             if (c.leaving)
             {
+                // walk north to the exit door, then vanish through it
                 c.leaveT += dt;
-                float s = Mathf.Clamp01(1f - c.leaveT / 0.3f);
-                c.go.transform.localScale = new Vector3(1f, 1.1f, 1f) * s;
-                if (c.leaveT >= 0.3f) RemoveCustomer(c);
+                var lp = Vector3.MoveTowards(c.go.transform.position, new Vector3(DoorX, c.baseY, DoorZ), LeaveSpeed * dt);   // straight line to the door
+                lp.y = c.baseY + Mathf.Abs(Mathf.Sin(c.leaveT * 11f)) * 0.15f;
+                c.go.transform.position = lp;
+                if (Mathf.Abs(lp.z - DoorZ) < 0.02f)
+                {
+                    c.vanishT += dt;
+                    c.go.transform.localScale = new Vector3(1f, 1.1f, 1f) * Mathf.Clamp01(1f - c.vanishT / 0.2f);
+                    if (c.vanishT >= 0.2f) RemoveCustomer(c);
+                }
                 continue;
             }
             float tx = LineStartX + idx * LineSpacing;
@@ -646,7 +695,7 @@ public class GameManager : MonoBehaviour
                 else
                 {
                     c.frontTime += dt;
-                    if (c.frontTime >= c.patience * 1.5f) { Play(buzz); ShowPopup("Left angry!", new Color(1f, 0.4f, 0.4f)); StartLeave(c); }
+                    if (c.frontTime >= c.patience * P.round.angryLeaveMultiplier) { Play(buzz); ShowPopup(T.hud.leftAngry, new Color(1f, 0.4f, 0.4f)); StartLeave(c); }
                 }
             }
             idx++;
@@ -701,7 +750,7 @@ public class GameManager : MonoBehaviour
         bool complete = selection.Count == c.ids.Length;
         if (!complete)
         {
-            Play(buzz); ShowPopup("0", new Color(1f, 0.4f, 0.4f));
+            Play(buzz); ShowPopup(T.hud.zeroPoints, new Color(1f, 0.4f, 0.4f));
             StartLeave(c); return;
         }
         var mood = Rules.GetMood(c.frontTime, c.patience);
@@ -711,11 +760,11 @@ public class GameManager : MonoBehaviour
                               c.def.happyBonusPercent, c.def.angryPenaltyPercent, wrongKeys, discards, c.frontTime, doubled);
         score += pts;
         Play(kaching);
-        ShowPopup("+" + pts + (doubled ? "  x2" : ""), mood == Mood.Angry ? new Color(1f, 0.6f, 0.4f) : new Color(0.6f, 1f, 0.6f));
+        ShowPopup(GameText.Fmt(doubled ? T.hud.plusPointsDoubled : T.hud.plusPoints, "points", pts), mood == Mood.Angry ? new Color(1f, 0.6f, 0.4f) : new Color(0.6f, 1f, 0.6f));
         if (c.isSuper && c.def.reward != null && c.def.reward.type == "doublePoints" && mood == Mood.Happy)
         {
             buffTimer = c.def.reward.durationSeconds > 0 ? c.def.reward.durationSeconds : Rules.BuffSeconds;
-            ShowPopup("+" + pts + "   DOUBLE POINTS!", new Color(1f, 0.85f, 0.2f));
+            ShowPopup(GameText.Fmt(T.hud.plusPointsBuff, "points", pts), new Color(1f, 0.85f, 0.2f));
         }
         StartLeave(c);
     }
@@ -797,29 +846,34 @@ public class GameManager : MonoBehaviour
     {
         if (c == null || c.leaving)
         {
-            boxTitle.text = "Waiting for customer...";
-            foreach (var r in rows) { r.name.text = ""; r.icon.enabled = false; r.tick1.enabled = r.tick2.enabled = false; }
-            boxSel.text = "";
+            boxTitle.text = T.hud.waiting;
+            foreach (var r in rows) { r.name.text = ""; r.icon.enabled = false; r.tick1.enabled = r.tick2.enabled = false; r.card.gameObject.SetActive(false); }
             return;
         }
-        boxTitle.text = ShortName(c.def.name) + "\n" + c.order.name;
-        // Each pressed ingredient marks the row of that food, so you can see what is still missing.
+        boxTitle.text = "";   // the order is already shown in the customer bubble; the strip only shows the food
+        // Each pressed ingredient marks the card of that food, so you can see what is still missing.
         // 2 = pressed in the right position (double blue tick), 1 = pressed but out of order (single green tick).
         int n = c.ids.Length;
         var mark = new int[n];
         var claimed = new bool[n];
-        for (int j = 0; j < selection.Count && j < n; j++)          // exact-position matches claim their own row first
+        for (int j = 0; j < selection.Count && j < n; j++)          // exact-position matches claim their own card first
             if (selection[j] == c.ids[j]) { claimed[j] = true; mark[j] = 2; }
-        for (int j = 0; j < selection.Count; j++)                   // the rest claim the first free row with the same food
+        for (int j = 0; j < selection.Count; j++)                   // the rest claim the first free card with the same food
         {
             if (j < n && claimed[j] && mark[j] == 2 && selection[j] == c.ids[j]) continue;
             for (int i = 0; i < n; i++)
                 if (!claimed[i] && c.ids[i] == selection[j]) { claimed[i] = true; mark[i] = 1; break; }
         }
+        // lay the n cards out centred across the strip
+        const float cardW = 0.14f, gap = 0.012f;
+        float startX = 0.5f - (n * cardW + (n - 1) * gap) / 2f;
         for (int i = 0; i < 6; i++)
         {
             var r = rows[i];
-            if (i >= n) { r.name.text = ""; r.icon.enabled = false; r.tick1.enabled = r.tick2.enabled = false; continue; }
+            if (i >= n) { r.name.text = ""; r.icon.enabled = false; r.tick1.enabled = r.tick2.enabled = false; r.card.gameObject.SetActive(false); continue; }
+            r.card.gameObject.SetActive(true);
+            float x0 = startX + i * (cardW + gap);
+            r.card.anchorMin = new Vector2(x0, 0.04f); r.card.anchorMax = new Vector2(x0 + cardW, 0.96f);
             r.icon.sprite = ShapeOf(c.ids[i]); r.icon.color = GroupColor(ing[c.ids[i]].group); r.icon.enabled = true;
             r.name.text = ShortName(ing[c.ids[i]].name);
             r.tick1.enabled = mark[i] >= 1;
@@ -827,33 +881,32 @@ public class GameManager : MonoBehaviour
             if (mark[i] == 2) r.tick1.color = r.tick2.color = new Color(0.3f, 0.6f, 1f);
             else if (mark[i] == 1) r.tick1.color = new Color(0.3f, 0.85f, 0.4f);
         }
-        boxSel.text = selection.Count == 0 ? "Selected: -" : "Selected: " + string.Join(", ", selection.Select(s => ShortName(ing[s].name)));
     }
 
     void UpdateHud(float dt)
     {
         int shown = Mathf.CeilToInt(Mathf.Max(0f, roundTime));
         timerText.text = (shown / 60) + ":" + (shown % 60).ToString("00");
-        timerText.color = roundTime <= 10f && state != State.Menu ? new Color(1f, 0.4f, 0.4f) : Color.white;
+        timerText.color = roundTime <= P.round.warnSecondsLeft && state != State.Menu ? new Color(1f, 0.4f, 0.4f) : Color.white;
         // time bar: drains left as the round runs out, green -> yellow -> pulsing red
         float frac = Mathf.Clamp01(roundTime / Rules.RoundSeconds);
         timerFill.rectTransform.anchorMax = new Vector2(0.02f + 0.96f * frac, 0.888f);
         timerFill.color = frac > 0.5f ? new Color(0.3f, 0.8f, 0.35f)
                         : frac > 0.2f ? new Color(0.95f, 0.75f, 0.2f)
                         : Color.Lerp(new Color(0.85f, 0.15f, 0.15f), new Color(1f, 0.45f, 0.4f), 0.5f + 0.5f * Mathf.Sin(Time.time * 10f));
-        scoreText.text = endless ? "Score " + score + " / " + target + "   (Total " + (bankedScore + score) + ")" : "Score " + score + " / " + target;
-        stageText.text = endless ? "Endless - Round " + round : "Stage " + stage + ": " + StageNames[stage - 1];
+        scoreText.text = endless ? GameText.Fmt(T.hud.scoreEndless, "score", score, "target", target, "total", bankedScore + score) : GameText.Fmt(T.hud.score, "score", score, "target", target);
+        stageText.text = endless ? GameText.Fmt(T.hud.stageEndless, "round", round) : GameText.Fmt(T.hud.stageClassic, "stage", stage, "stageName", StageName(stage));
 
         // buff
         bool buff = buffTimer > 0f;
-        buffBar.enabled = buff; buffText.text = buff ? "DOUBLE POINTS  " + buffTimer.ToString("0.0") + "s" : "";
+        buffBar.enabled = buff; buffText.text = buff ? GameText.Fmt(T.hud.doublePoints, "seconds", buffTimer.ToString("0.0")) : "";
         if (buff) { var rt = (RectTransform)buffBar.transform; rt.anchorMax = new Vector2(0.4f + 0.2f * (buffTimer / Rules.BuffSeconds), 0.85f); }
 
         // popup
         if (popupT > 0f) { popupT -= dt; var pc = popupText.color; pc.a = Mathf.Clamp01(popupT / 0.5f); popupText.color = pc; if (popupT <= 0f) popupText.text = ""; }
 
         // wrong-key cross
-        if (wrongT > 0f) { wrongT -= dt; crossImg.gameObject.SetActive(true); wrongText.text = "Wrong ingredient!"; if (wrongT <= 0f) { crossImg.gameObject.SetActive(false); wrongText.text = ""; } }
+        if (wrongT > 0f) { wrongT -= dt; crossImg.gameObject.SetActive(true); wrongText.text = T.hud.wrongIngredient; if (wrongT <= 0f) { crossImg.gameObject.SetActive(false); wrongText.text = ""; } }
 
         // button flash
         for (int i = 0; i < 8; i++)
@@ -865,6 +918,14 @@ public class GameManager : MonoBehaviour
                 btnBg[i].color = Color.Lerp(baseC, new Color(1f, 1f, 0.6f), flash[i]);
                 btnBg[i].transform.localScale = Vector3.one * (1f + 0.08f * flash[i]);
             }
+        }
+
+        // exit door: swings open while somebody is walking out, closes again after
+        if (doorPivot)
+        {
+            bool someoneLeaving = custs.Any(x => x.leaving && x.go && x.go.transform.position.z > 3.5f);
+            doorAngle = Mathf.MoveTowards(doorAngle, someoneLeaving ? 75f : 0f, 320f * dt);
+            doorPivot.localRotation = Quaternion.Euler(0f, doorAngle, 0f);
         }
 
         // bubbles + oyen star
@@ -880,7 +941,7 @@ public class GameManager : MonoBehaviour
             {
                 var mood = Rules.GetMood(c.frontTime, c.patience);
                 c.bubbleBg.color = mood == Mood.Happy ? new Color(0.75f, 1f, 0.75f) : mood == Mood.Neutral ? new Color(1f, 0.95f, 0.65f) : new Color(1f, 0.6f, 0.55f);
-                float left = Mathf.Clamp01(1f - c.frontTime / (c.patience * 1.5f));
+                float left = Mathf.Clamp01(1f - c.frontTime / (c.patience * P.round.angryLeaveMultiplier));
                 c.bar.anchorMax = new Vector2(0.04f + 0.92f * left, 0.12f);
                 c.bar.GetComponent<Image>().color = mood == Mood.Happy ? new Color(0.2f, 0.7f, 0.3f) : mood == Mood.Neutral ? new Color(0.9f, 0.7f, 0.1f) : new Color(0.85f, 0.2f, 0.2f);
             }

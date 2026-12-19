@@ -67,6 +67,20 @@ public static class Sfx
         });
     }
 
+    // Clock tick: a short, dry wooden click. Two pitches, so alternating them gives tick / tock.
+    public static AudioClip Tick(bool tock)
+    {
+        float f = tock ? 780f : 1040f;
+        var rng = new System.Random(tock ? 21 : 22);
+        return Make(tock ? "tock" : "tick", 0.09f, t =>
+        {
+            float env = Mathf.Exp(-t * 70f) * Mathf.Min(1f, t * 2000f);
+            float body = Mathf.Sin(2f * Mathf.PI * f * t) + 0.5f * Mathf.Sin(2f * Mathf.PI * f * 2.7f * t);
+            float click = ((float)rng.NextDouble() * 2f - 1f) * Mathf.Exp(-t * 400f);
+            return (body * 0.5f + click * 0.6f) * env * 0.8f;
+        });
+    }
+
     public static AudioClip Blip()
     {
         return Make("blip", 0.08f, t => Mathf.Sin(2f * Mathf.PI * 880f * t) * Mathf.Exp(-t * 40f) * 0.3f);
