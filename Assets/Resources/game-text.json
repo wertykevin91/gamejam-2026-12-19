@@ -3,12 +3,18 @@
   "tagline": "Serve the right food to Malaysia's hungriest animals!",
   "wallSign": "NASI KANDAR",
   "exitSign": "EXIT",
-  "stageNames": ["Breakfast", "Brunch", "Lunch", "Dinner", "Late Night Supper"],
-
+  "stageNames": [
+    "Breakfast",
+    "Brunch",
+    "Lunch",
+    "Dinner",
+    "Late Night Supper"
+  ],
   "menu": {
     "classic": "Classic  (Stage {stage}: {stageName})",
     "endless": "Endless  (Best: {best})",
-    "help": "Up / Down to move    Enter to select    Backspace to go back"
+    "help": "How to play",
+    "footer": "Up / Down to move    Enter to select    Backspace to go back"
   },
   "hud": {
     "score": "Score {score} / {target}",
@@ -51,5 +57,17 @@
     "nextRound": "Next round (target {target})",
     "tryAgain": "Try again",
     "mainMenu": "Main menu"
+  },
+  "help": {
+    "title": "HOW TO PLAY",
+    "back": "Back",
+    "lines": [
+      "Match the food in the customer's bubble.",
+      "Press the key under each food: Q W E R   U I O P.",
+      "The food on each button changes for every customer, so read the pictures!",
+      "Finish the order and it is served automatically.",
+      "G throws away your pick (costs points).   Backspace pauses.",
+      "Be quick and keep the order for bonus points. Don't keep customers waiting!"
+    ]
   }
 }

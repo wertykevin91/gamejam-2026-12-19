@@ -37,7 +37,8 @@ public class GameManager : MonoBehaviour
         public bool isSuper, atFront, leaving;
         public float patience, frontTime, leaveT, vanishT;
         public GameObject go; public float baseY;
-        public RectTransform bubble; public Image bubbleBg; public Text bubbleText; public RectTransform bar;
+        public RectTransform bubble; public Image bubbleBg; public Text bubbleText; public RectTransform bar; public Outline bubbleFrame;
+        public Transform shadow; public bool billboard; public float headY = 1.9f;   // headY: world height of the top of the picture
     }
 
     class Row { public RectTransform card; public Image icon; public Text name; public Image tick1, tick2; }
@@ -47,7 +48,8 @@ public class GameManager : MonoBehaviour
     Dictionary<string, IngredientDef> ing;
 
     // ---------- scene/ui refs ----------
-    Camera cam; Canvas canvas; RectTransform canvasRect; Font font; Material baseMat, spriteMat;
+    Camera cam; Canvas canvas; RectTransform canvasRect; Font font, titleFont; Material baseMat, spriteMat;
+    Image[] panelHi = new Image[4];     // yellow highlight bar behind the selected menu item
     CanvasGroup hudGroup, panelGroup;
     GameObject panelRoot;
     Text panelTitle, panelSub; Text[] panelItems = new Text[4];
@@ -58,11 +60,12 @@ public class GameManager : MonoBehaviour
     GameObject orderBox;
     Sprite tickSprite, crossSprite, whiteSprite;
     Transform bubbleRoot;
-    Transform oyenStar, doorPivot; float doorAngle;
+    Transform oyenStar, busT; float busBounce; Sprite shadowSprite;
 
     // ---------- audio ----------
     AudioSource audioSrc; AudioClip[] notes = new AudioClip[8]; AudioClip kaching, crumple, buzz, blip, fanfare, tickClip, tockClip;
     int lastTickSecond = -1;
+    float serveAt = -1f;                 // when the finished order is served (-1 = nothing pending)
 
     // ---------- state ----------
     State state = State.Menu;
@@ -73,7 +76,8 @@ public class GameManager : MonoBehaviour
     string[] layout = new string[8];
     readonly List<string> selection = new List<string>();
     int wrongKeys, discards;
-    float[] flash = new float[8];
+    float[] pressUntil = new float[8];            // Time.unscaledTime until which each button shows its pressed look
+    Outline[] btnGlow = new Outline[8];           // yellow outline around each button while pressed
     float autoMenuTimer = -1f;
 
     // panel
@@ -105,6 +109,8 @@ public class GameManager : MonoBehaviour
         if (data == null) { enabled = false; return; }
         ing = data.ingredients.ToDictionary(i => i.id);
         font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        titleFont = Resources.Load<Font>("Fonts/LuckiestGuy-Regular");   // Luckiest Guy (Apache 2.0, Assets/ThirdParty/LuckiestGuy/LICENSE.txt)
+        if (titleFont == null) titleFont = font;
         stage = Mathf.Clamp(PlayerPrefs.GetInt("classic_stage", 1), 1, 5);
         BuildSprites();
         BuildAudio();
@@ -261,15 +267,13 @@ public class GameManager : MonoBehaviour
         cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = new Color(0.16f, 0.12f, 0.1f);
 
         var root = new GameObject("World").transform;
-        Prim(PrimitiveType.Cube, "Floor", new Vector3(0, -0.1f, 2f), new Vector3(34, 0.2f, 14), new Color(0.78f, 0.7f, 0.55f), root);
-        Prim(PrimitiveType.Cube, "BackWall", new Vector3(0, 4f, 7f), new Vector3(34, 10, 0.3f), new Color(0.95f, 0.88f, 0.7f), root);
-        Prim(PrimitiveType.Cube, "WallStripe", new Vector3(0, 1.2f, 6.8f), new Vector3(34, 0.5f, 0.1f), new Color(0.15f, 0.45f, 0.4f), root);
-        // sign
-        var sign = new GameObject("Sign"); sign.transform.SetParent(root, false);
-        sign.transform.position = new Vector3(3.2f, 4.1f, 6.6f);
-        var tm = sign.AddComponent<TextMesh>(); tm.text = T.wallSign; tm.font = font; tm.fontSize = 90; tm.characterSize = 0.1f;
-        tm.anchor = TextAnchor.MiddleCenter; tm.color = new Color(0.55f, 0.1f, 0.1f);
-        sign.GetComponent<MeshRenderer>().sharedMaterial = font.material;
+        // Outdoor kampung street: one painted backdrop (Resources/Art/background.png) that always covers the screen.
+        // Without the art, fall back to the old plain floor and wall so the scene is never an empty void.
+        if (!MakeBackdrop("background", root))
+        {
+            Prim(PrimitiveType.Cube, "Floor", new Vector3(0, -0.1f, 2f), new Vector3(34, 0.2f, 14), new Color(0.78f, 0.7f, 0.55f), root);
+            Prim(PrimitiveType.Cube, "BackWall", new Vector3(0, 4f, 7f), new Vector3(34, 10, 0.3f), new Color(0.95f, 0.88f, 0.7f), root);
+        }
         // stall (left), turned toward the camera so the whole tiger server can be seen
         var stall = new GameObject("Stall").transform; stall.SetParent(root, false);
         stall.position = new Vector3(-5.9f, 0f, 0.6f);
@@ -313,26 +317,13 @@ public class GameManager : MonoBehaviour
         for (int i = -1; i <= 1; i++)
             Prim(PrimitiveType.Cube, "HeadStripe", new Vector3(i * 0.12f, 2.5f + (i == 0 ? 0.02f : 0f), -0.33f), new Vector3(0.04f, 0.16f, 0.04f), dark, tiger);
 
-        // exit door in the back wall, directly north of the front-of-line spot. The leaf swings open when a customer leaves.
-        var doorWood = new Color(0.3f, 0.18f, 0.1f);
-        Prim(PrimitiveType.Cube, "DoorFrame", new Vector3(DoorX, 1.75f, 6.66f), new Vector3(2.3f, 3.6f, 0.14f), doorWood, root);
-        Prim(PrimitiveType.Cube, "Doorway", new Vector3(DoorX, 1.6f, 6.7f), new Vector3(1.9f, 3.2f, 0.14f), new Color(0.04f, 0.03f, 0.03f), root);
-        doorPivot = new GameObject("DoorPivot").transform; doorPivot.SetParent(root, false);
-        doorPivot.position = new Vector3(DoorX - 0.9f, 0f, 6.55f);     // hinge on the left edge
-        Prim(PrimitiveType.Cube, "DoorLeaf", new Vector3(0.9f, 1.6f, 0f), new Vector3(1.8f, 3.2f, 0.08f), new Color(0.55f, 0.3f, 0.15f), doorPivot);
-        Prim(PrimitiveType.Sphere, "DoorHandle", new Vector3(1.6f, 1.5f, -0.07f), Vector3.one * 0.14f, new Color(0.95f, 0.8f, 0.3f), doorPivot);
-        var exitSign = new GameObject("ExitSign"); exitSign.transform.SetParent(root, false);
-        exitSign.transform.position = new Vector3(DoorX, 3.95f, 6.5f);
-        var et = exitSign.AddComponent<TextMesh>(); et.text = T.exitSign; et.font = font; et.fontSize = 90; et.characterSize = 0.07f;
-        et.anchor = TextAnchor.MiddleCenter; et.color = new Color(0.1f, 0.6f, 0.25f);
-        exitSign.GetComponent<MeshRenderer>().sharedMaterial = font.material;
+        // Yellow minibus parked behind the front-of-line spot. Customers walk to its open sliding door and vanish into it.
+        // 0.402 = where the open door's centre sits across the picture, so the door lines up with (DoorX, DoorZ).
+        var bus = MakeBillboard("minibus", 3.3f, new Vector3(DoorX, 0f, DoorZ + 0.3f), root, -60, 0.402f);
+        if (bus != null) busT = bus.transform;
+        // soft blob shadow under the tiger so he stands on the painted ground
+        MakeShadow(new Vector3(tigerWorldPos.x, 0.03f, tigerWorldPos.z), 1.9f, 1.3f);
 
-        // decor tables
-        for (int i = 0; i < 3; i++)
-        {
-            Prim(PrimitiveType.Cylinder, "TableTop" + i, new Vector3(-1.5f + i * 4.2f, 1.1f, 4.6f), new Vector3(1.8f, 0.08f, 1.8f), new Color(0.55f, 0.35f, 0.2f), root);
-            Prim(PrimitiveType.Cylinder, "TableLeg" + i, new Vector3(-1.5f + i * 4.2f, 0.55f, 4.6f), new Vector3(0.15f, 0.55f, 0.15f), new Color(0.3f, 0.2f, 0.12f), root);
-        }
         // Oyen's marker star (moved onto Oyen when he is in line)
         var star = Prim(PrimitiveType.Cube, "OyenStar", Vector3.zero, Vector3.one * 0.35f, new Color(1f, 0.85f, 0.2f), root);
         star.SetActive(false); oyenStar = star.transform;
@@ -357,27 +348,102 @@ public class GameManager : MonoBehaviour
     }
 
     // heightUnits = how tall the picture should be in world units. Returns the object, or null if the art is missing.
-    GameObject MakeBillboard(string artName, float heightUnits, Vector3 pos, Transform parent)
+    // sortOrder: sprites are drawn in this order (higher = in front). pivotX: where along the picture's width the object's position sits
+    // (0.5 = centre; the minibus uses its open door's position so the door lands exactly on the walk-to point).
+    GameObject MakeBillboard(string artName, float heightUnits, Vector3 pos, Transform parent, int sortOrder = 0, float pivotX = 0.5f)
     {
         var tex = Resources.Load<Texture2D>("Art/" + artName);
         if (tex == null) return null;
-        var spr = LoadArt(artName, tex.height / heightUnits);
+        tex.filterMode = FilterMode.Bilinear; tex.wrapMode = TextureWrapMode.Clamp;
+        var spr = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(pivotX, 0f), tex.height / heightUnits);
         var go = new GameObject("Art_" + artName);
         go.transform.SetParent(parent, false); go.transform.position = pos;
-        var sr = go.AddComponent<SpriteRenderer>(); sr.sprite = spr;
-        sr.sharedMaterial = spriteMat != null ? spriteMat : (spriteMat = Resources.Load<Material>("SpriteLit"));
+        var sr = go.AddComponent<SpriteRenderer>(); sr.sprite = spr; sr.sortingOrder = sortOrder;
+        sr.sharedMaterial = SpriteMat();
         var bb = go.AddComponent<Billboard>(); bb.cam = cam.transform;
         return go;
     }
 
+    Material SpriteMat() { return spriteMat != null ? spriteMat : (spriteMat = Resources.Load<Material>("SpriteLit")); }
+
+    // Full-screen painted backdrop. Sized from the camera's field of view so it exactly fills the view at a fixed distance
+    // behind everything, whatever the window shape. Cover-fit: it crops the picture's edges rather than stretching it.
+    GameObject MakeBackdrop(string artName, Transform parent)
+    {
+        var tex = Resources.Load<Texture2D>("Art/" + artName);
+        if (tex == null) return null;
+        tex.filterMode = FilterMode.Bilinear; tex.wrapMode = TextureWrapMode.Clamp;
+        var go = new GameObject("Backdrop_" + artName);
+        go.transform.SetParent(cam.transform, false);              // child of the camera, so it always fills the view
+        float dist = 30f;
+        go.transform.localPosition = new Vector3(0f, 0f, dist); go.transform.localRotation = Quaternion.identity;
+        var q = GameObject.CreatePrimitive(PrimitiveType.Quad); Destroy(q.GetComponent<Collider>());
+        q.transform.SetParent(go.transform, false);
+        var m = new Material(Resources.Load<Material>("SpriteLit")) { mainTexture = tex };
+        m.SetTexture("_BaseMap", tex);
+        m.SetFloat("_Surface", 0f); m.SetFloat("_ZWrite", 1f); m.renderQueue = 1000;   // opaque, drawn first
+        m.DisableKeyword("_SURFACE_TYPE_TRANSPARENT");
+        q.GetComponent<Renderer>().sharedMaterial = m;
+        backdrop = q.transform; backdropTex = tex;
+        FitBackdrop(dist);
+        return go;
+    }
+
+    Transform backdrop; Texture2D backdropTex; float lastAspect;
+    void FitBackdrop(float dist = 30f)
+    {
+        if (backdrop == null) return;
+        float vh = 2f * dist * Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad);
+        float vw = vh * cam.aspect;
+        float ta = (float)backdropTex.width / backdropTex.height;
+        // cover-fit: scale up until the picture covers the whole view, crop the rest
+        float w = vw, h = vw / ta;
+        if (h < vh) { h = vh; w = vh * ta; }
+        backdrop.localScale = new Vector3(w, h, 1f);
+        // game-params.json scene.backdropY is the picture's own Y position, like the Y field in the Inspector: it is a child of the camera,
+        // so +7 slides the picture 7 units up in the camera's frame (the view is about 21.8 units tall at this distance, so that is
+        // roughly a third of the screen). The painted road moves up with it, which puts the tiger and the minibus on the road.
+        float lift = P.scene.backdropY;
+        float needH = vh + 2f * Mathf.Abs(lift);     // tall enough that sliding by 'lift' never shows the picture's edge
+        if (h < needH) { h = needH; w = h * ta; }
+        backdrop.localScale = new Vector3(w, h, 1f);
+        backdrop.localPosition = new Vector3(0f, lift, 0f);
+        lastAspect = cam.aspect;
+    }
+
+
+    // Soft dark oval on the ground, so a flat picture appears to stand on the street.
+    Transform MakeShadow(Vector3 pos, float width, float depth)
+    {
+        if (shadowSprite == null)
+        {
+            const int N = 64; var t = new Texture2D(N, N, TextureFormat.RGBA32, false); var px = new Color[N * N];
+            for (int y = 0; y < N; y++) for (int x = 0; x < N; x++) { float u = (x + 0.5f) / N * 2f - 1f, v = (y + 0.5f) / N * 2f - 1f; float a = Mathf.Clamp01(1f - (u * u + v * v)); px[y * N + x] = new Color(0f, 0f, 0f, a * a * 0.55f); }
+            t.SetPixels(px); t.Apply(); t.wrapMode = TextureWrapMode.Clamp;
+            shadowSprite = Sprite.Create(t, new Rect(0, 0, N, N), new Vector2(0.5f, 0.5f), N);
+        }
+        var go = new GameObject("Shadow"); go.transform.position = pos; go.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+        go.transform.localScale = new Vector3(width, depth, 1f);
+        var sr = go.AddComponent<SpriteRenderer>(); sr.sprite = shadowSprite; sr.sharedMaterial = SpriteMat(); sr.sortingOrder = -50;
+        return go.transform;
+    }
+
     // ----- UI helpers -----
-    Text MakeText(Transform parent, string s, int size, TextAnchor anchor, Color col, Vector2 aMin, Vector2 aMax)
+    Text MakeText(Transform parent, string s, int size, TextAnchor anchor, Color col, Vector2 aMin, Vector2 aMax, bool outline = true)
     {
         var go = new GameObject("Text", typeof(RectTransform)); go.transform.SetParent(parent, false);
         var rt = (RectTransform)go.transform; rt.anchorMin = aMin; rt.anchorMax = aMax; rt.offsetMin = rt.offsetMax = Vector2.zero;
-        var t = go.AddComponent<Text>(); t.font = font; t.text = s; t.fontSize = size; t.alignment = anchor; t.color = col;
+        var t = go.AddComponent<Text>(); t.font = titleFont != null ? titleFont : font; t.text = s; t.fontSize = size; t.alignment = anchor; t.color = col;
         t.horizontalOverflow = HorizontalWrapMode.Overflow; t.verticalOverflow = VerticalWrapMode.Overflow; t.raycastTarget = false;
+        if (outline) AddOutline(t, Mathf.Max(1.5f, size * 0.07f));     // every piece of text shares one look: Luckiest Guy, black outline
         return t;
+    }
+
+    // Black border around text. ONE Outline component: Unity draws it as 4 offset copies (one per corner), which is plenty.
+    // (Stacking several components multiplies the copies and overflows Unity's 65000-vertex mesh limit on big text.)
+    static void AddOutline(Text t, float d)
+    {
+        var o = t.gameObject.AddComponent<Outline>(); o.effectColor = Color.black; o.effectDistance = new Vector2(d, -d); o.useGraphicAlpha = false;
     }
 
     Image MakeImage(Transform parent, Color col, Vector2 aMin, Vector2 aMax, Sprite spr = null)
@@ -437,7 +503,6 @@ public class GameManager : MonoBehaviour
         buffBar = MakeImage(hud.transform, new Color(1f, 0.8f, 0.1f), new Vector2(0.4f, 0.84f), new Vector2(0.6f, 0.85f));
         buffText = MakeText(hud.transform, "", 30, TextAnchor.MiddleCenter, new Color(1f, 0.85f, 0.2f), new Vector2(0.4f, 0.79f), new Vector2(0.6f, 0.84f));
         popupText = MakeText(hud.transform, "", 72, TextAnchor.MiddleCenter, Color.white, new Vector2(0.2f, 0.62f), new Vector2(0.6f, 0.78f));
-        popupText.fontStyle = FontStyle.Bold;
 
         // bottom 25%: 8 fixed buttons
         MakeImage(hud.transform, new Color(0f, 0f, 0f, 0.6f), new Vector2(0, 0), new Vector2(1, 0.25f));
@@ -446,11 +511,17 @@ public class GameManager : MonoBehaviour
             float x0 = 0.03f + i * 0.1215f;
             var bg = MakeImage(hud.transform, Color.white, new Vector2(x0, 0.04f), new Vector2(x0 + 0.112f, 0.22f));
             btnBg[i] = bg;
+            // yellow outline: Unity's Outline effect draws offset copies of the card BEHIND it, which gives a border around the edge.
+            // (A child image would draw on top of the card and cover its colour.) Switched on only while the key is down.
+            var glow = bg.gameObject.AddComponent<Outline>();
+            glow.effectColor = new Color(1f, 0.92f, 0.1f, 1f); glow.useGraphicAlpha = false;
+            glow.effectDistance = new Vector2(P.ui.pressHighlight, -P.ui.pressHighlight);
+            glow.enabled = false; btnGlow[i] = glow;
             // what you match on: the shape on top, the food name under it. The key is only a small badge at the bottom.
             btnShape[i] = MakeImage(bg.transform, new Color(0.12f, 0.09f, 0.08f), new Vector2(0.12f, 0.5f), new Vector2(0.88f, 0.97f));
             btnShape[i].preserveAspect = true; btnShape[i].enabled = false;
-            btnName[i] = MakeText(bg.transform, "", 30, TextAnchor.MiddleCenter, new Color(0.1f, 0.1f, 0.1f), new Vector2(0.02f, 0.25f), new Vector2(0.98f, 0.5f));
-            btnName[i].fontStyle = FontStyle.Bold; Fit(btnName[i], 14, 30);
+            btnName[i] = MakeText(bg.transform, "", 30, TextAnchor.MiddleCenter, Color.white, new Vector2(0.02f, 0.25f), new Vector2(0.98f, 0.5f));
+            Fit(btnName[i], 14, 30);
             var badge = MakeImage(bg.transform, new Color(0.1f, 0.1f, 0.1f, 0.85f), new Vector2(0.3f, 0.03f), new Vector2(0.7f, 0.23f));
             MakeText(badge.transform, SlotLabels[i], 32, TextAnchor.MiddleCenter, Color.white, Vector2.zero, Vector2.one);
         }
@@ -467,13 +538,12 @@ public class GameManager : MonoBehaviour
             var card = new GameObject("Card" + i, typeof(RectTransform)); card.transform.SetParent(orderBox.transform, false);
             var crt = (RectTransform)card.transform; crt.anchorMin = new Vector2(0, 0.04f); crt.anchorMax = new Vector2(0.14f, 0.96f); crt.offsetMin = crt.offsetMax = Vector2.zero;
             r.card = crt;
-            r.icon = MakeImage(card.transform, Color.white, new Vector2(0.1f, 0.3f), new Vector2(0.9f, 1f));
+            r.icon = MakeImage(card.transform, Color.white, new Vector2(0.02f, 0.04f), new Vector2(0.98f, 0.98f));
             r.icon.preserveAspect = true; r.icon.enabled = false;
-            r.name = MakeText(card.transform, "", 24, TextAnchor.MiddleCenter, Color.white, new Vector2(0f, 0f), new Vector2(1f, 0.3f));
-            Fit(r.name, 12, 24);
+            r.name = MakeText(card.transform, "", 24, TextAnchor.MiddleCenter, Color.white, new Vector2(0f, 0f), new Vector2(1f, 0.001f));   // kept empty: the name is not shown here (the button already has it)
             // ticks sit on the lower-right corner of the shape, right beside the food that was pressed
-            r.tick1 = MakeImage(card.transform, Color.white, new Vector2(0.52f, 0.28f), new Vector2(0.82f, 0.62f), tickSprite);
-            r.tick2 = MakeImage(card.transform, Color.white, new Vector2(0.72f, 0.28f), new Vector2(1.02f, 0.62f), tickSprite);
+            r.tick1 = MakeImage(card.transform, Color.white, new Vector2(0.50f, 0.02f), new Vector2(0.80f, 0.40f), tickSprite);
+            r.tick2 = MakeImage(card.transform, Color.white, new Vector2(0.70f, 0.02f), new Vector2(1.00f, 0.40f), tickSprite);
             rows[i] = r;
         }
         wrongText = MakeText(hud.transform, "", 34, TextAnchor.MiddleCenter, new Color(1f, 0.4f, 0.4f), new Vector2(0.3f, 0.465f), new Vector2(0.7f, 0.52f));
@@ -485,15 +555,23 @@ public class GameManager : MonoBehaviour
         var prt = (RectTransform)panelRoot.transform; prt.anchorMin = Vector2.zero; prt.anchorMax = Vector2.one; prt.offsetMin = prt.offsetMax = Vector2.zero;
         panelGroup = panelRoot.AddComponent<CanvasGroup>(); panelGroup.alpha = 0f;
         MakeImage(panelRoot.transform, new Color(0.05f, 0.03f, 0.02f, 0.5f), Vector2.zero, Vector2.one);
-        panelTitle = MakeText(panelRoot.transform, "", 96, TextAnchor.MiddleCenter, new Color(1f, 0.85f, 0.4f), new Vector2(0.1f, 0.68f), new Vector2(0.9f, 0.88f));
-        panelTitle.fontStyle = FontStyle.Bold;
-        panelSub = MakeText(panelRoot.transform, "", 36, TextAnchor.MiddleCenter, Color.white, new Vector2(0.1f, 0.58f), new Vector2(0.9f, 0.68f));
+        // Menu text: Luckiest Guy, white with a thick black outline so it reads over any background.
+        // The selected item flips to black text on a yellow bar (highest contrast).
+        panelTitle = MakeText(panelRoot.transform, "", 100, TextAnchor.MiddleCenter, Color.white, new Vector2(0.05f, 0.66f), new Vector2(0.95f, 0.9f));
+        StyleMenuText(panelTitle, 6f);
+        panelSub = MakeText(panelRoot.transform, "", 40, TextAnchor.MiddleCenter, Color.white, new Vector2(0.1f, 0.57f), new Vector2(0.9f, 0.66f));
+        StyleMenuText(panelSub, 3.5f);
         for (int i = 0; i < 4; i++)
         {
             float y1 = 0.54f - i * 0.1f;
-            panelItems[i] = MakeText(panelRoot.transform, "", 52, TextAnchor.MiddleCenter, Color.white, new Vector2(0.2f, y1 - 0.09f), new Vector2(0.8f, y1));
+            var hi = MakeImage(panelRoot.transform, new Color(1f, 0.88f, 0.05f), new Vector2(0.2f, y1 - 0.088f), new Vector2(0.8f, y1 - 0.002f));
+            var hiOut = hi.gameObject.AddComponent<Outline>(); hiOut.effectColor = Color.black; hiOut.effectDistance = new Vector2(4f, -4f);
+            hi.enabled = false; panelHi[i] = hi;
+            panelItems[i] = MakeText(panelRoot.transform, "", 56, TextAnchor.MiddleCenter, Color.white, new Vector2(0.2f, y1 - 0.09f), new Vector2(0.8f, y1));
+            StyleMenuText(panelItems[i], 4f);
         }
-        MakeText(panelRoot.transform, T.menu.help, 28, TextAnchor.MiddleCenter, new Color(1, 1, 1, 0.7f), new Vector2(0, 0.03f), new Vector2(1, 0.1f));
+        var helpTxt = MakeText(panelRoot.transform, T.menu.footer, 30, TextAnchor.MiddleCenter, Color.white, new Vector2(0, 0.03f), new Vector2(1, 0.1f));
+        StyleMenuText(helpTxt, 3f);
         panelRoot.SetActive(false);
     }
 
@@ -502,6 +580,7 @@ public class GameManager : MonoBehaviour
     // =====================================================================================
     void ShowPanel(string title, string sub, string[] items, Action<int> onSelect, Action onBack = null)
     {
+        if (helpLayoutActive) ResetPanelLayout();
         panelTitle.text = title; panelSub.text = sub;
         panelStrings = items; panelSel = 0; panelCb = onSelect; panelBack = onBack; panelOpen = true;
         for (int i = 0; i < panelItems.Length; i++) panelItems[i].gameObject.SetActive(i < items.Length);
@@ -510,13 +589,33 @@ public class GameManager : MonoBehaviour
 
     void ClosePanel() { panelOpen = false; }
 
+    // Put the menu text boxes back where BuildUI placed them (the help screen moves them).
+    void ResetPanelLayout()
+    {
+        helpLayoutActive = false;
+        var r = panelSub.rectTransform; r.anchorMin = new Vector2(0.1f, 0.57f); r.anchorMax = new Vector2(0.9f, 0.66f); r.offsetMin = r.offsetMax = Vector2.zero;
+        panelSub.fontSize = 40;
+        float y1 = 0.54f;
+        var item = panelItems[0].rectTransform; item.anchorMin = new Vector2(0.2f, y1 - 0.09f); item.anchorMax = new Vector2(0.8f, y1); item.offsetMin = item.offsetMax = Vector2.zero;
+        var hi = panelHi[0].rectTransform; hi.anchorMin = new Vector2(0.2f, y1 - 0.088f); hi.anchorMax = new Vector2(0.8f, y1 - 0.002f); hi.offsetMin = hi.offsetMax = Vector2.zero;
+    }
+
+    // MakeText already applies Luckiest Guy + a black outline to every text. This only changes the thickness for big menu text.
+    void StyleMenuText(Text t, float outline)
+    {
+        foreach (var o in t.GetComponents<Outline>()) { o.effectDistance = new Vector2(outline, -outline); }
+    }
+
     void RefreshPanel()
     {
+        for (int i = 0; i < panelItems.Length; i++) if (panelHi[i]) panelHi[i].enabled = false;
         for (int i = 0; i < panelStrings.Length; i++)
         {
             bool sel = i == panelSel;
-            panelItems[i].text = sel ? "> " + panelStrings[i] + " <" : panelStrings[i];
-            panelItems[i].color = sel ? new Color(1f, 0.85f, 0.3f) : new Color(1, 1, 1, 0.85f);
+            panelItems[i].text = panelStrings[i];
+            panelItems[i].color = sel ? Color.black : Color.white;          // selected: black on yellow. Others: white with the black outline.
+            foreach (var ol in panelItems[i].GetComponents<Outline>()) ol.enabled = !sel;   // no outline on black text: the yellow bar is the contrast
+            if (panelHi[i]) panelHi[i].enabled = sel;
         }
     }
 
@@ -535,9 +634,24 @@ public class GameManager : MonoBehaviour
         ClearCustomers();
         string classicLabel = GameText.Fmt(T.menu.classic, "stage", stage, "stageName", StageName(stage));
         string endlessLabel = GameText.Fmt(T.menu.endless, "best", PlayerPrefs.GetInt("endless_best", 0));
-        ShowPanel(T.gameTitle, T.tagline, new[] { classicLabel, endlessLabel },
-            i => StartMode(i == 1));
+        ShowPanel(T.gameTitle, T.tagline, new[] { classicLabel, endlessLabel, T.menu.help },
+            i => { if (i == 2) ShowHelp(); else StartMode(i == 1); });
     }
+
+    // How to play: the controls, in the game's own words (game-text.json "help"). Backspace or Enter returns to the main menu.
+    void ShowHelp()
+    {
+        ShowPanel(T.help.title, "", new[] { T.help.back }, i => ShowMainMenu(), ShowMainMenu);
+        panelSub.text = string.Join("\n", T.help.lines);
+        panelSub.fontSize = 34; panelSub.resizeTextForBestFit = false;
+        // the lines need more room than the usual one-line subtitle
+        var r = panelSub.rectTransform; r.anchorMin = new Vector2(0.08f, 0.22f); r.anchorMax = new Vector2(0.92f, 0.68f);
+        // move the single "Back" item to the bottom so it does not overlap the lines
+        var item = panelItems[0].rectTransform; item.anchorMin = new Vector2(0.3f, 0.1f); item.anchorMax = new Vector2(0.7f, 0.2f);
+        panelHi[0].rectTransform.anchorMin = new Vector2(0.3f, 0.105f); panelHi[0].rectTransform.anchorMax = new Vector2(0.7f, 0.195f);
+        helpLayoutActive = true;
+    }
+    bool helpLayoutActive;
 
     void StartMode(bool isEndless)
     {
@@ -551,7 +665,7 @@ public class GameManager : MonoBehaviour
     void SetupRound()
     {
         ClearCustomers();
-        score = 0; roundTime = Rules.RoundSeconds; buffTimer = 0f; spawnTimer = 0.6f; lastTickSecond = -1;
+        score = 0; roundTime = Rules.RoundSeconds; buffTimer = 0f; spawnTimer = 0.6f; lastTickSecond = -1; serveAt = -1f;
         selection.Clear(); wrongKeys = discards = 0; popupT = 0f;
         target = endless ? Mathf.RoundToInt(EndlessBaseTarget * Mathf.Pow(EndlessGrowth, round - 1)) : ClassicTarget[stage - 1];
         for (int i = 0; i < 8; i++) { layout[i] = null; btnName[i].text = ""; btnShape[i].enabled = false; btnBg[i].color = new Color(0.6f, 0.6f, 0.6f); }
@@ -578,15 +692,23 @@ public class GameManager : MonoBehaviour
     public void DebugPressSlot(int i)
     {
         var front = custs.FirstOrDefault(c => !c.leaving);
-        Play(notes[i]); flash[i] = 1f;
+        Play(notes[i]); pressUntil[i] = Time.unscaledTime + P.ui.pressMinSeconds;
         if (front == null || !front.atFront) return;
         string id = layout[i];
         if (Rules.CanAdd(front.ids, selection, id)) selection.Add(id);
         else { wrongKeys++; wrongT = 0.5f; Play(buzz, 0.6f); }
         RefreshOrderBox(front);
+        if (selection.Count == front.ids.Length && serveAt < 0f) serveAt = Time.time + P.round.autoServeDelaySeconds;
     }
     public string DebugTickLog = "";
     public void DebugSetTime(float t) { roundTime = t; }
+    public void DebugSetBackdropY(float y) { P.scene.backdropY = y; FitBackdrop(); }
+    public string DebugBackdropInfo() { return backdrop == null ? "none" : "worldY=" + backdrop.position.y.ToString("F2") + " scale=" + backdrop.localScale.x.ToString("F1") + "x" + backdrop.localScale.y.ToString("F1"); }
+    public void DebugOpenHelp() { ShowHelp(); }
+    public void DebugBackToMenu() { ShowMainMenu(); }
+    public int DebugScore() { return score; }
+    public int DebugCustomersLeaving() { return custs.Count(c => c.leaving); }
+    public bool DebugFrontPending() { return serveAt >= 0f; }
     public void DebugServe() { var f = custs.FirstOrDefault(c => !c.leaving && c.atFront); if (f != null) Serve(f); }
     public string DebugLayout() => string.Join(",", layout.Select(l => l ?? "-"));
     public string DebugOrder() { var f = custs.FirstOrDefault(c => !c.leaving && c.atFront); return f == null ? "" : string.Join(",", f.ids); }
@@ -707,16 +829,18 @@ public class GameManager : MonoBehaviour
         {
             if (c.leaving)
             {
-                // walk north to the exit door, then vanish through it
+                // walk to the minibus's open door, then step inside: they shrink into the doorway and the bus bounces once
                 c.leaveT += dt;
-                var lp = Vector3.MoveTowards(c.go.transform.position, new Vector3(DoorX, c.baseY, DoorZ), LeaveSpeed * dt);   // straight line to the door
+                var lp = Vector3.MoveTowards(c.go.transform.position, new Vector3(DoorX, c.baseY, DoorZ), LeaveSpeed * dt);
                 lp.y = c.baseY + Mathf.Abs(Mathf.Sin(c.leaveT * 11f)) * 0.15f;
                 c.go.transform.position = lp;
-                if (Mathf.Abs(lp.z - DoorZ) < 0.02f)
+                if (c.shadow) c.shadow.position = new Vector3(lp.x, 0.03f, lp.z);
+                if (Mathf.Abs(lp.z - DoorZ) < 0.02f && Mathf.Abs(lp.x - DoorX) < 0.05f)
                 {
+                    if (c.vanishT == 0f) busBounce = 1f;
                     c.vanishT += dt;
-                    c.go.transform.localScale = new Vector3(1f, 1.1f, 1f) * Mathf.Clamp01(1f - c.vanishT / 0.2f);
-                    if (c.vanishT >= 0.2f) RemoveCustomer(c);
+                    c.go.transform.localScale = (c.billboard ? Vector3.one : new Vector3(1f, 1.1f, 1f)) * Mathf.Clamp01(1f - c.vanishT / 0.18f);
+                    if (c.vanishT >= 0.18f) RemoveCustomer(c);
                 }
                 continue;
             }
@@ -725,6 +849,7 @@ public class GameManager : MonoBehaviour
             p.x = Mathf.MoveTowards(p.x, tx, WalkSpeed * dt);
             p.y = c.baseY + Mathf.Abs(Mathf.Sin(Time.time * 9f + idx)) * (Mathf.Abs(p.x - tx) > 0.01f ? 0.15f : 0f);
             c.go.transform.position = p;
+            if (c.shadow) c.shadow.position = new Vector3(p.x, 0.03f, p.z);
             if (idx == 0 && Mathf.Abs(p.x - tx) < 0.02f)
             {
                 if (!c.atFront) OnReachFront(c);
@@ -764,21 +889,28 @@ public class GameManager : MonoBehaviour
         for (int i = 0; i < 8; i++)
         {
             if (!kb[SlotKeys[i]].wasPressedThisFrame) continue;
-            Play(notes[i]); flash[i] = 1f;       // every press is audible, even before a customer is ready
+            Play(notes[i]); pressUntil[i] = Time.unscaledTime + P.ui.pressMinSeconds;       // every press is audible, even before a customer is ready
             if (!active) continue;
             string id = layout[i];
             if (Rules.CanAdd(front.ids, selection, id)) selection.Add(id);
             else { wrongKeys++; wrongT = 0.5f; Play(buzz, 0.6f); }
             RefreshOrderBox(front);
+            if (selection.Count == front.ids.Length && serveAt < 0f) serveAt = Time.time + P.round.autoServeDelaySeconds;   // order complete: serve automatically
         }
         if (!active) return;
 
+        // auto-serve: a very short beat after the last ingredient, so the final tick is visible, then the order goes out
+        if (serveAt >= 0f && Time.time >= serveAt)
+        {
+            serveAt = -1f;
+            if (selection.Count == front.ids.Length) Serve(front);
+        }
+
         if (kb.gKey.wasPressedThisFrame && selection.Count > 0)
         {
-            selection.Clear(); discards++; Play(crumple);
+            selection.Clear(); discards++; Play(crumple); serveAt = -1f;
             RefreshOrderBox(front);
         }
-        if (kb.spaceKey.wasPressedThisFrame) Serve(front);
     }
 
     void Serve(Cust c)
@@ -807,7 +939,7 @@ public class GameManager : MonoBehaviour
 
     void StartLeave(Cust c)
     {
-        c.leaving = true; c.leaveT = 0f; c.atFront = false;
+        c.leaving = true; c.leaveT = 0f; c.atFront = false; serveAt = -1f;
         if (c.bubble) c.bubble.gameObject.SetActive(false);
         selection.Clear();
         RefreshOrderBox(null);
@@ -834,33 +966,69 @@ public class GameManager : MonoBehaviour
 
         // body
         Color col = sup ? new Color(1f, 0.55f, 0.1f) : Color.HSVToRGB(Mathf.Abs(def.id.GetHashCode() % 1000) / 1000f, 0.45f, 0.85f);
-        var go = new GameObject("Cust_" + def.id); go.transform.position = new Vector3(SpawnX, 1.1f, 0.3f);
-        cu.baseY = 1.1f;
-        go.transform.localScale = new Vector3(1f, 1.1f, 1f);
-        Prim(PrimitiveType.Capsule, "Body", Vector3.zero, Vector3.one, col, go.transform);
-        Prim(PrimitiveType.Sphere, "EyeL", new Vector3(-0.2f, 0.55f, -0.42f), Vector3.one * 0.15f, Color.white, go.transform);
-        Prim(PrimitiveType.Sphere, "EyeR", new Vector3(0.2f, 0.55f, -0.42f), Vector3.one * 0.15f, Color.white, go.transform);
-        Prim(PrimitiveType.Sphere, "Nose", new Vector3(0f, 0.38f, -0.48f), Vector3.one * 0.14f, new Color(0.2f, 0.1f, 0.1f), go.transform);
-        Prim(PrimitiveType.Sphere, "EarL", new Vector3(-0.3f, 0.95f, 0), Vector3.one * 0.25f, col, go.transform);
-        Prim(PrimitiveType.Sphere, "EarR", new Vector3(0.3f, 0.95f, 0), Vector3.one * 0.25f, col, go.transform);
+        // Hand-drawn character (Resources/Art/<customer id>.png) if it exists; otherwise the old capsule.
+        // Heights are in world units, tuned so a tall animal and a short one both read at a glance (tapir and orang utan are big, kancil is small).
+        float artHeight = ArtHeight(def.id, sup);
+        var go = MakeBillboard(def.id, artHeight, new Vector3(SpawnX, 0f, 0.3f), null, 10);
+        if (go != null)
+        {
+            go.name = "Cust_" + def.id;
+            cu.baseY = 0f;       // sprite pivot is at the feet, so the object sits on the ground (the capsule's centre sat at 1.1)
+            cu.billboard = true; cu.headY = artHeight;
+        }
+        else
+        {
+            go = new GameObject("Cust_" + def.id); go.transform.position = new Vector3(SpawnX, 1.1f, 0.3f);
+            cu.baseY = 1.1f;
+            go.transform.localScale = new Vector3(1f, 1.1f, 1f);
+            Prim(PrimitiveType.Capsule, "Body", Vector3.zero, Vector3.one, col, go.transform);
+            Prim(PrimitiveType.Sphere, "EyeL", new Vector3(-0.2f, 0.55f, -0.42f), Vector3.one * 0.15f, Color.white, go.transform);
+            Prim(PrimitiveType.Sphere, "EyeR", new Vector3(0.2f, 0.55f, -0.42f), Vector3.one * 0.15f, Color.white, go.transform);
+            Prim(PrimitiveType.Sphere, "Nose", new Vector3(0f, 0.38f, -0.48f), Vector3.one * 0.14f, new Color(0.2f, 0.1f, 0.1f), go.transform);
+            Prim(PrimitiveType.Sphere, "EarL", new Vector3(-0.3f, 0.95f, 0), Vector3.one * 0.25f, col, go.transform);
+            Prim(PrimitiveType.Sphere, "EarR", new Vector3(0.3f, 0.95f, 0), Vector3.one * 0.25f, col, go.transform);
+        }
         cu.go = go;
+        cu.shadow = MakeShadow(new Vector3(SpawnX, 0.03f, 0.3f), 1.5f, 0.9f);
 
         // bubble
         var b = new GameObject("Bubble", typeof(RectTransform)); b.transform.SetParent(bubbleRoot, false);
-        var brt = (RectTransform)b.transform; brt.anchorMin = brt.anchorMax = Vector2.zero; brt.pivot = new Vector2(0.5f, 0f); brt.sizeDelta = new Vector2(188, 112);
+        var brt = (RectTransform)b.transform; brt.anchorMin = brt.anchorMax = Vector2.zero; brt.pivot = new Vector2(0.5f, 0f); brt.sizeDelta = new Vector2(196, 104);
         cu.bubble = brt;
-        cu.bubbleBg = b.AddComponent<Image>(); cu.bubbleBg.sprite = whiteSprite; cu.bubbleBg.color = Color.white; cu.bubbleBg.raycastTarget = false;
-        string label = sup ? "* " + ShortName(def.name) + " *" : ShortName(def.name);
-        cu.bubbleText = MakeText(b.transform, label + "\n" + order.name, 24, TextAnchor.MiddleCenter, new Color(0.1f, 0.1f, 0.1f), new Vector2(0, 0.12f), new Vector2(1, 1));
-        Fit(cu.bubbleText, 11, 22);
+        cu.bubbleBg = b.AddComponent<Image>(); cu.bubbleBg.sprite = whiteSprite; cu.bubbleBg.color = new Color(0.1f, 0.07f, 0.05f, 0.88f); cu.bubbleBg.raycastTarget = false;
+        cu.bubbleFrame = b.AddComponent<Outline>(); cu.bubbleFrame.effectColor = new Color(1f, 1f, 1f, 0.9f); cu.bubbleFrame.effectDistance = new Vector2(4f, -4f); cu.bubbleFrame.useGraphicAlpha = false;
+        // the animal is already on screen as art, so the bubble only names the dish (and marks Oyen with stars)
+        string label = sup ? "* " + order.name + " *" : order.name;
+        cu.bubbleText = MakeText(b.transform, label, 26, TextAnchor.MiddleCenter, Color.white, new Vector2(0.03f, 0.2f), new Vector2(0.97f, 0.97f));
+        Fit(cu.bubbleText, 14, 26);
         var bar = MakeImage(b.transform, new Color(0.2f, 0.7f, 0.3f), new Vector2(0.04f, 0.04f), new Vector2(0.96f, 0.12f));
         cu.bar = (RectTransform)bar.transform;
         custs.Add(cu);
     }
 
+    // How tall each character is drawn, in world units. The line is 1.65 apart and the customers stand ~2 units tall, so the
+    // small animals stay readable and the big ones do not hide their neighbours.
+    float ArtHeight(string id, bool super)
+    {
+        switch (id)
+        {
+            case "kancil": return 2.1f;
+            case "tenggiling": return 1.9f;
+            case "kenyalang": return 2.2f;
+            case "memerang": return 1.9f;
+            case "monyet_belanda": return 2.3f;
+            case "orang_utan": return 2.4f;
+            case "beruang_madu": return 2.2f;
+            case "tapir": return 2.4f;
+            case "oyen": return 1.9f;
+        }
+        return 2.1f;
+    }
+
     void RemoveCustomer(Cust c)
     {
         if (c.go) Destroy(c.go);
+        if (c.shadow) Destroy(c.shadow.gameObject);
         if (c.bubble) Destroy(c.bubble.gameObject);
         custs.Remove(c);
     }
@@ -911,7 +1079,6 @@ public class GameManager : MonoBehaviour
             float x0 = startX + i * (cardW + gap);
             r.card.anchorMin = new Vector2(x0, 0.04f); r.card.anchorMax = new Vector2(x0 + cardW, 0.96f);
             r.icon.sprite = ShapeOf(c.ids[i]); r.icon.color = GroupColor(ing[c.ids[i]].group); r.icon.enabled = true;
-            r.name.text = ShortName(ing[c.ids[i]].name);
             r.tick1.enabled = mark[i] >= 1;
             r.tick2.enabled = mark[i] == 2;
             if (mark[i] == 2) r.tick1.color = r.tick2.color = new Color(0.3f, 0.6f, 1f);
@@ -944,25 +1111,30 @@ public class GameManager : MonoBehaviour
         // wrong-key cross
         if (wrongT > 0f) { wrongT -= dt; crossImg.gameObject.SetActive(true); wrongText.text = T.hud.wrongIngredient; if (wrongT <= 0f) { crossImg.gameObject.SetActive(false); wrongText.text = ""; } }
 
-        // button flash
+        // button press feedback: while its key is held (and for a short minimum after a tap) the button shrinks
+        // and gets a bright yellow outline, so you can see which one you pressed.
+        var kbNow = Keyboard.current;
         for (int i = 0; i < 8; i++)
         {
-            if (flash[i] > 0f) flash[i] = Mathf.Max(0f, flash[i] - dt * 5f);
-            if (layout[i] != null)
-            {
-                var baseC = GroupColor(ing[layout[i]].group);
-                btnBg[i].color = Color.Lerp(baseC, new Color(1f, 1f, 0.6f), flash[i]);
-                btnBg[i].transform.localScale = Vector3.one * (1f + 0.08f * flash[i]);
-            }
+            bool held = kbNow != null && kbNow[SlotKeys[i]].isPressed;
+            bool down = held || Time.unscaledTime < pressUntil[i];
+            if (layout[i] != null) btnBg[i].color = GroupColor(ing[layout[i]].group);
+            // ease toward the target so it feels springy rather than snapping
+            float tgt = down ? P.ui.pressedScale : 1f;
+            float cur = btnBg[i].transform.localScale.x;
+            float nxt = Mathf.MoveTowards(cur, tgt, dt * 9f);
+            btnBg[i].transform.localScale = Vector3.one * nxt;
+            if (btnGlow[i]) btnGlow[i].enabled = down;
         }
 
-        // exit door: swings open while somebody is walking out, closes again after
-        if (doorPivot)
+        // minibus: a little bounce on its springs when somebody climbs in, then settles
+        if (busT)
         {
-            bool someoneLeaving = custs.Any(x => x.leaving && x.go && x.go.transform.position.z > 3.5f);
-            doorAngle = Mathf.MoveTowards(doorAngle, someoneLeaving ? 75f : 0f, 320f * dt);
-            doorPivot.localRotation = Quaternion.Euler(0f, doorAngle, 0f);
+            busBounce = Mathf.MoveTowards(busBounce, 0f, dt * 2.6f);
+            float bob = Mathf.Sin(busBounce * 22f) * busBounce * 0.07f;
+            busT.position = new Vector3(DoorX, Mathf.Max(0f, bob), DoorZ + 0.3f);
         }
+        if (backdrop && Mathf.Abs(cam.aspect - lastAspect) > 0.001f) FitBackdrop();   // window was resized
 
         // bubbles + oyen star
         bool starSet = false;
@@ -970,22 +1142,27 @@ public class GameManager : MonoBehaviour
         foreach (var c in custs)
         {
             if (c.leaving) continue;
-            var head = c.go.transform.position + Vector3.up * 1.9f;
-            var vp = cam.WorldToViewportPoint(head);
-            c.bubble.anchoredPosition = new Vector2(vp.x * canvasRect.rect.width, vp.y * canvasRect.rect.height);
+            // All bubbles sit in ONE row at a fixed screen height just under the top bar, centred over their animal. That keeps them clear
+            // of the animals' heads (the animals are different heights) and of the HUD, and neighbouring bubbles never stack on each other.
+            var vp = cam.WorldToViewportPoint(c.go.transform.position);
+            float rowY = P.ui.bubbleRowY * canvasRect.rect.height;
+            float bw = c.bubble.sizeDelta.x, cw = canvasRect.rect.width;
+            float bx = Mathf.Clamp(vp.x * cw, bw * 0.5f + 8f, cw - bw * 0.5f - 8f);
+            c.bubble.anchoredPosition = new Vector2(bx, rowY);
             if (c.atFront)
             {
                 var mood = Rules.GetMood(c.frontTime, c.patience);
-                c.bubbleBg.color = mood == Mood.Happy ? new Color(0.75f, 1f, 0.75f) : mood == Mood.Neutral ? new Color(1f, 0.95f, 0.65f) : new Color(1f, 0.6f, 0.55f);
+                var moodCol = mood == Mood.Happy ? new Color(0.25f, 0.85f, 0.35f) : mood == Mood.Neutral ? new Color(1f, 0.85f, 0.15f) : new Color(0.95f, 0.25f, 0.2f);
+                c.bubbleFrame.effectColor = moodCol; c.bubbleFrame.effectDistance = new Vector2(6f, -6f);   // thicker coloured frame = how patient they are
                 float left = Mathf.Clamp01(1f - c.frontTime / (c.patience * P.round.angryLeaveMultiplier));
                 c.bar.anchorMax = new Vector2(0.04f + 0.92f * left, 0.12f);
-                c.bar.GetComponent<Image>().color = mood == Mood.Happy ? new Color(0.2f, 0.7f, 0.3f) : mood == Mood.Neutral ? new Color(0.9f, 0.7f, 0.1f) : new Color(0.85f, 0.2f, 0.2f);
+                c.bar.GetComponent<Image>().color = moodCol;
             }
-            else { c.bubbleBg.color = new Color(1f, 1f, 1f, 0.9f); }
+            else { c.bubbleFrame.effectColor = new Color(1f, 1f, 1f, 0.9f); c.bubbleFrame.effectDistance = new Vector2(4f, -4f); }
             if (c.isSuper && oyenStar)
             {
                 oyenStar.gameObject.SetActive(true);
-                oyenStar.position = c.go.transform.position + Vector3.up * 1.55f;
+                oyenStar.position = c.go.transform.position + Vector3.up * (c.billboard ? c.headY + 0.5f : 1.55f);
                 oyenStar.Rotate(0f, 180f * dt, 45f * dt);
                 starSet = true;
             }

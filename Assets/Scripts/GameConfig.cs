@@ -8,6 +8,7 @@ using UnityEngine;
     public float roundSeconds = 60f, tickSecondsLeft = 15f, warnSecondsLeft = 10f, slowSeconds = 5f;
     public float spawnGapSeconds = 0.9f, angryLeaveMultiplier = 1.5f;
     public int maxCustomersInLine = 5;
+    public float autoServeDelaySeconds = 0.25f;   // pause between the last ingredient and the order being served
 }
 [Serializable] public class MovementParams
 {
@@ -25,6 +26,17 @@ using UnityEngine;
     public int[] classicTarget = { 150, 250, 350, 480, 620 };
 }
 [Serializable] public class EndlessParams { public int baseTarget = 150; public float growth = 1.25f; }
+[Serializable] public class SceneParams
+{
+    public float backdropY = 7f;          // world height of the painted background. Higher = the picture moves up, the road drops toward the customers.
+}
+[Serializable] public class UiParams
+{
+    public float pressedScale = 0.88f;    // size of a button while its key is down (1 = normal)
+    public float pressMinSeconds = 0.14f; // a quick tap still shows the pressed look for at least this long
+    public float pressHighlight = 7f;     // thickness of the yellow outline around a pressed button
+    public float bubbleRowY = 0.755f;     // screen height of the row of order bubbles (0 = bottom, 1 = top). The top bar occupies 0.85 to 1.
+}
 
 [Serializable]
 public class GameParams
@@ -35,6 +47,8 @@ public class GameParams
     public BuffParams buff = new BuffParams();
     public StageParams stages = new StageParams();
     public EndlessParams endless = new EndlessParams();
+    public SceneParams scene = new SceneParams();
+    public UiParams ui = new UiParams();
 
     public static GameParams Load()
     {
@@ -50,7 +64,20 @@ public class GameParams
 [Serializable] public class MenuText
 {
     public string classic = "Classic  (Stage {stage}: {stageName})", endless = "Endless  (Best: {best})";
-    public string help = "Up / Down to move    Enter to select    Backspace to go back";
+    public string help = "How to play";
+    public string footer = "Up / Down to move    Enter to select    Backspace to go back";
+}
+[Serializable] public class HelpText
+{
+    public string title = "HOW TO PLAY", back = "Back";
+    public string[] lines = {
+        "Match the food in the customer's bubble.",
+        "Press the key under each food: Q W E R   U I O P.",
+        "The food on each button changes for every customer, so read the pictures!",
+        "Finish the order and it is served automatically.",
+        "G throws away your pick (costs points).   Backspace pauses.",
+        "Be quick and keep the order for bonus points. Don't keep customers waiting!"
+    };
 }
 [Serializable] public class HudText
 {
@@ -84,6 +111,7 @@ public class GameText
     public string wallSign = "NASI KANDAR", exitSign = "EXIT";
     public string[] stageNames = { "Breakfast", "Brunch", "Lunch", "Dinner", "Late Night Supper" };
     public MenuText menu = new MenuText();
+    public HelpText help = new HelpText();
     public HudText hud = new HudText();
     public PauseText pause = new PauseText();
     public ResultText result = new ResultText();

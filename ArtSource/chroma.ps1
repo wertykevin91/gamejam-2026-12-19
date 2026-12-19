@@ -1,11 +1,11 @@
 # Cut a subject off a flat-colour background. The key colour is sampled from the image corners, so the exact blue does not matter.
 # Only background connected to the image edge is removed, so blue-ish things inside the drawing are safe.
-param([string]$In, [string]$Out, [int]$MaxSize = 512, [int]$Tol = 60)
+param([string]$In, [string]$Out, [int]$MaxSize = 512, [int]$Tol = 60, [int]$PocketTol = 38)
 Add-Type -AssemblyName System.Drawing
 Add-Type -TypeDefinition @"
 using System; using System.Collections.Generic; using System.Drawing; using System.Drawing.Imaging;
 public static class Chroma {
-  public static Bitmap Run(string path, int tol, int maxSize) {
+  public static Bitmap Run(string path, int tol, int maxSize, int pocketTol) {
     var src = new Bitmap(path); int w = src.Width, h = src.Height;
     var bmp = new Bitmap(w, h, PixelFormat.Format32bppArgb);
     using (var g = Graphics.FromImage(bmp)) g.DrawImage(src, 0, 0, w, h);
@@ -27,7 +27,7 @@ public static class Chroma {
     while (q.Count > 0) { int k = q.Dequeue(); int x = k % w, y = k / w; push(x+1,y); push(x-1,y); push(x,y+1); push(x,y-1); }
     // enclosed pockets (between legs, under the arm, behind the tail): the key colour is a flat blue that the drawing never uses,
     // so anything within tolerance of it is background even when it is not connected to the image edge.
-    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) if (!bg[y*w+x] && dist(x, y) <= tol) bg[y*w+x] = true;
+    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) if (!bg[y*w+x] && dist(x, y) <= pocketTol) bg[y*w+x] = true;
     // soft edge: pixels next to the background fade by how close they are to the key colour, and lose their blue tint
     var alpha = new byte[w*h]; for (int k = 0; k < alpha.Length; k++) alpha[k] = bg[k] ? (byte)0 : (byte)255;
     for (int pass = 0; pass < 3; pass++) {
@@ -42,6 +42,17 @@ public static class Chroma {
       }
       alpha = next;
     }
+    // drop stray specks: keep only connected pieces at least 3% the size of the largest piece
+    var lab = new int[w*h]; var compSize = new List<int>(); compSize.Add(0);
+    for (int k0 = 0; k0 < alpha.Length; k0++) { if (alpha[k0] <= 20 || lab[k0] != 0) continue; int id = compSize.Count; int cnt = 0; var qq = new Queue<int>(); qq.Enqueue(k0); lab[k0] = id;
+      while (qq.Count > 0) { int k = qq.Dequeue(); cnt++; int x = k % w, y = k / w;
+        if (x > 0 && alpha[k-1] > 20 && lab[k-1] == 0) { lab[k-1] = id; qq.Enqueue(k-1); }
+        if (x < w-1 && alpha[k+1] > 20 && lab[k+1] == 0) { lab[k+1] = id; qq.Enqueue(k+1); }
+        if (y > 0 && alpha[k-w] > 20 && lab[k-w] == 0) { lab[k-w] = id; qq.Enqueue(k-w); }
+        if (y < h-1 && alpha[k+w] > 20 && lab[k+w] == 0) { lab[k+w] = id; qq.Enqueue(k+w); } }
+      compSize.Add(cnt); }
+    int biggest = 0; foreach (int sz in compSize) if (sz > biggest) biggest = sz;
+    for (int k = 0; k < alpha.Length; k++) if (alpha[k] > 0 && (lab[k] == 0 || compSize[lab[k]] < biggest * 0.03)) alpha[k] = 0;
     int minX = w, minY = h, maxX = -1, maxY = -1;
     for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
       int i = y*stride + x*4; px[i+3] = alpha[y*w+x];
@@ -59,5 +70,5 @@ public static class Chroma {
   }
 }
 "@ -ReferencedAssemblies System.Drawing
-$r = [Chroma]::Run((Resolve-Path $In).Path, $Tol, $MaxSize)
+$r = [Chroma]::Run((Resolve-Path $In).Path, $Tol, $MaxSize, $PocketTol)
 $r.Save($Out, [Drawing.Imaging.ImageFormat]::Png); "{0}x{1} -> $Out" -f $r.Width, $r.Height; $r.Dispose()
