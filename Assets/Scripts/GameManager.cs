@@ -221,13 +221,8 @@ public class GameManager : MonoBehaviour
 
     Material Mat(Color c)
     {
-        if (baseMat == null)
-        {
-            // Borrow the render pipeline's default material from a primitive (works in URP and keeps the shader in the build).
-            var tmp = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            baseMat = tmp.GetComponent<Renderer>().sharedMaterial;
-            Destroy(tmp);
-        }
+        // Assets/Resources/BaseLit.mat references the URP Lit shader, so the shader is always included in builds.
+        if (baseMat == null) baseMat = Resources.Load<Material>("BaseLit");
         var m = new Material(baseMat);
         m.color = c;
         if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", c);

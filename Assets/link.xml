@@ -1,0 +1,10 @@
+<linker>
+  <!-- GameObject.CreatePrimitive adds colliders. Without this, WebGL code stripping removes these
+       classes and primitives fail with "Can't add component because class 'CapsuleCollider' doesn't exist!" -->
+  <assembly fullname="UnityEngine.PhysicsModule">
+    <type fullname="UnityEngine.BoxCollider" preserve="all"/>
+    <type fullname="UnityEngine.SphereCollider" preserve="all"/>
+    <type fullname="UnityEngine.CapsuleCollider" preserve="all"/>
+    <type fullname="UnityEngine.MeshCollider" preserve="all"/>
+  </assembly>
+</linker>
