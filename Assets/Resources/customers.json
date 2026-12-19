@@ -5,6 +5,7 @@
     "_comment": "Paths are relative to Assets/Resources, without the file extension.",
     "backdrop": "Art/background",
     "tiger": "Art/tiger",
+    "tigerSleep": "Art/tiger_sleep",
     "minibus": "Art/minibus",
     "stallPlanks": "Art/floor_wood_planks",
     "stallThatch": "Art/roof_thatch_center",

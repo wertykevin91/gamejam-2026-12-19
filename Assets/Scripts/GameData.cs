@@ -15,6 +15,7 @@ public class AssetPaths
 {
     public string backdrop = "Art/background";
     public string tiger = "Art/tiger";
+    public string tigerSleep = "Art/tiger_sleep";
     public string minibus = "Art/minibus";
     public string stallPlanks = "Art/floor_wood_planks";
     public string stallThatch = "Art/roof_thatch_center";

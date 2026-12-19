@@ -132,6 +132,7 @@ Legend: **[PROPOSED]** = my suggested default, please approve or change. **[OPEN
 **Flow**
 - The game opens on a menu where the player picks Classic, Endless or How to play.
 - On selection, the menu fades out and the game UI fades in. The background is already loaded behind the menu. Customers start walking in when the stage starts.
+- Clearing stage 5 in Classic shows YOU WIN! over a hand-drawn picture of the tiger server asleep in bed, smiling (`Art/tiger_sleep`, path in `customers.json`). The HUD is hidden and the standing tiger and his shadow are swapped out until the player goes back to the main menu. The bed's size and position are `scene.sleepHeight`, `sleepX` and `sleepZ` in `game-params.json`.
 - Pause offers "end mode" or "reset":
   - End mode shows Game Over, then returns straight to the main menu.
   - Reset restarts the stage.
@@ -147,7 +148,7 @@ Legend: **[PROPOSED]** = my suggested default, please approve or change. **[OPEN
 - A clock tick plays in the last 15 seconds.
 
 **Feedback in the order strip**
-- A green tick appears on the shape of each food the player has pressed, so the remaining ones are obvious.
+- Each food the player has pressed is greyed out, so the remaining ones are obvious. A blue double tick is added when it was pressed in the right position. A food pressed out of order is greyed out with no tick. There is no green tick.
 - A wrong key is rejected, buzzes and costs points. It is never added to the selection.
 
 ## 8. Sound

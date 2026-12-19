@@ -27,7 +27,7 @@
     "moodNeutralUntil": 1.0
   },
   "buff": {
-    "defaultSeconds": 10
+    "defaultSeconds": 20
   },
   "stages": {
     "patienceMultiplier": [
@@ -50,7 +50,10 @@
     "growth": 1.1
   },
   "scene": {
-    "backdropY": 0
+    "backdropY": 0,
+    "sleepHeight": 1.2,
+    "sleepX": 0,
+    "sleepZ": -6
   },
   "ui": {
     "pressedScale": 0.88,

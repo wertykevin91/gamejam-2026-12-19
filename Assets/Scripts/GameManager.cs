@@ -60,6 +60,7 @@ public class GameManager : MonoBehaviour
     GameObject orderBox; RectTransform orderRt;
     Sprite tickSprite, crossSprite, whiteSprite;
     Transform bubbleRoot;
+    GameObject tigerStand, tigerSleep; Transform tigerShadow;   // the stall tiger and the sleeping-in-bed picture shown on the win screen
     Transform oyenStar, busT; float busBounce; Sprite shadowSprite;
 
     // ---------- audio ----------
@@ -369,6 +370,7 @@ public class GameManager : MonoBehaviour
         var tiger = new GameObject("Tiger").transform; tiger.SetParent(stall, false);
         tiger.localPosition = new Vector3(1.55f, 0f, -0.3f);
         if (tigerArt != null) tiger.gameObject.SetActive(false);   // keep the primitive version built but hidden, as a fallback
+        tigerStand = tigerArt != null ? tigerArt : tiger.gameObject;
         var orange = new Color(0.95f, 0.55f, 0.1f); var dark = new Color(0.1f, 0.07f, 0.05f); var cream = new Color(0.98f, 0.92f, 0.8f);
         Prim(PrimitiveType.Capsule, "Body", new Vector3(0f, 1f, 0f), new Vector3(0.95f, 1f, 0.8f), orange, tiger);
         for (int i = 0; i < 3; i++)   // stripes: thin discs just wider than the body
@@ -394,7 +396,10 @@ public class GameManager : MonoBehaviour
         var bus = MakeBillboard(data.assets.minibus, 3.3f, new Vector3(DoorX, 0f, DoorZ + 0.3f), root, -60, 0.402f);
         if (bus != null) busT = bus.transform;
         // soft blob shadow under the tiger so he stands on the painted ground
-        MakeShadow(new Vector3(tigerWorldPos.x, 0.03f, tigerWorldPos.z), 1.9f, 1.3f);
+        tigerShadow = MakeShadow(new Vector3(tigerWorldPos.x, 0.03f, tigerWorldPos.z), 1.9f, 1.3f);
+        // The winning picture: the tiger asleep in bed. Hidden until the player clears stage 5 (see SetTigerSleeping).
+        tigerSleep = MakeBillboard(data.assets.tigerSleep, P.scene.sleepHeight, new Vector3(P.scene.sleepX, 0f, P.scene.sleepZ), root, 5);
+        if (tigerSleep != null) tigerSleep.SetActive(false);
 
         // Oyen's marker star (moved onto Oyen when he is in line)
         var star = Prim(PrimitiveType.Cube, "OyenStar", Vector3.zero, Vector3.one * 0.35f, new Color(1f, 0.85f, 0.2f), root);
@@ -705,9 +710,22 @@ public class GameManager : MonoBehaviour
         else if (kb.backspaceKey.wasPressedThisFrame) { panelBack?.Invoke(); }
     }
 
+    // The win screen swaps the standing tiger (and his shadow) for the tiger asleep in bed. The main menu swaps them back.
+    // Without the sleeping picture, the standing tiger simply stays.
+    bool winScreen;
+    void SetTigerSleeping(bool sleeping)
+    {
+        winScreen = sleeping;
+        if (tigerSleep == null) return;
+        tigerSleep.SetActive(sleeping);
+        if (tigerStand != null) tigerStand.SetActive(!sleeping);
+        if (tigerShadow != null) tigerShadow.gameObject.SetActive(!sleeping);
+    }
+
     void ShowMainMenu()
     {
         state = State.Menu; autoMenuTimer = -1f;
+        SetTigerSleeping(false);
         ClearCustomers();
         string classicLabel = GameText.Fmt(T.menu.classic, "stage", stage, "stageName", StageName(stage));
         string endlessLabel = GameText.Fmt(T.menu.endless, "best", PlayerPrefs.GetInt("endless_best", 0));
@@ -825,6 +843,7 @@ public class GameManager : MonoBehaviour
             if (pass && stage >= 5)
             {
                 PlayerPrefs.SetInt("classic_stage", 1); PlayerPrefs.Save(); stage = 1;
+                SetTigerSleeping(true);
                 ShowPanel(T.result.win, GameText.Fmt(T.result.winSub, "scoreLine", sub), new[] { T.result.mainMenu }, i => ShowMainMenu());
             }
             else if (pass)
@@ -870,7 +889,7 @@ public class GameManager : MonoBehaviour
 
     void UpdateFades(float dt)
     {
-        float hudTarget = state == State.Menu ? 0f : 1f;
+        float hudTarget = state == State.Menu || winScreen ? 0f : 1f;   // the win screen hides the HUD (ingredient buttons, order strip) so the sleeping tiger is clear
         hudGroup.alpha = Mathf.MoveTowards(hudGroup.alpha, hudTarget, dt * 2.5f);
         panelGroup.alpha = Mathf.MoveTowards(panelGroup.alpha, panelOpen ? 1f : 0f, dt * 2.5f);
         bool vis = panelOpen || panelGroup.alpha > 0.01f;
@@ -1141,7 +1160,7 @@ public class GameManager : MonoBehaviour
         }
         boxTitle.text = "";   // the order is already shown in the customer bubble; the strip only shows the food
         // Each pressed ingredient marks the card of that food, so you can see what is still missing.
-        // 2 = pressed in the right position (double blue tick), 1 = pressed but out of order (single green tick).
+        // 2 = pressed in the right position (double blue tick + greyed out), 1 = pressed but out of order (greyed out only, no tick).
         int n = c.ids.Length;
         var mark = new int[n];
         var claimed = new bool[n];
@@ -1161,11 +1180,12 @@ public class GameManager : MonoBehaviour
             if (i >= n) { r.name.text = ""; r.icon.enabled = false; r.tick1.enabled = r.tick2.enabled = false; r.card.gameObject.SetActive(false); continue; }
             r.card.gameObject.SetActive(true);
             r.card.anchoredPosition = new Vector2(pad + i * (card + gap), 0f);
-            r.icon.sprite = ShapeOf(c.ids[i]); r.icon.color = HasFoodArt(c.ids[i]) ? Color.white : GroupColor(ing[c.ids[i]].group); r.icon.enabled = true;
-            r.tick1.enabled = mark[i] >= 1;
-            r.tick2.enabled = mark[i] == 2;
+            r.icon.sprite = ShapeOf(c.ids[i]); r.icon.enabled = true;
+            // any pressed food is greyed out, so what is still missing stands out
+            r.icon.color = mark[i] >= 1 ? new Color(0.4f, 0.4f, 0.4f, 0.55f)
+                         : HasFoodArt(c.ids[i]) ? Color.white : GroupColor(ing[c.ids[i]].group);
+            r.tick1.enabled = r.tick2.enabled = mark[i] == 2;     // ticks only when it was pressed in the right position
             if (mark[i] == 2) r.tick1.color = r.tick2.color = new Color(0.3f, 0.6f, 1f);
-            else if (mark[i] == 1) r.tick1.color = new Color(0.3f, 0.85f, 0.4f);
         }
     }
 

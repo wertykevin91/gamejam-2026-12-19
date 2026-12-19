@@ -29,6 +29,8 @@ using UnityEngine;
 [Serializable] public class SceneParams
 {
     public float backdropY = 7f;          // world height of the painted background. Higher = the picture moves up, the road drops toward the customers.
+    public float sleepHeight = 1.2f;      // win screen: height of the sleeping-tiger picture in world units
+    public float sleepX = 0f, sleepZ = -6f;   // win screen: where the bed stands. Low and near the camera, so it sits under the menu text.
 }
 [Serializable] public class AudioParams { public float bgmVolume = 0.35f; }
 [Serializable] public class UiParams
