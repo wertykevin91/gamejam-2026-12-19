@@ -582,7 +582,7 @@ public class GameManager : MonoBehaviour
         for (int i = 0; i < 8; i++)
         {
             float x0 = 0.03f + i * 0.1215f;
-            var bg = MakeImage(hud.transform, Color.white, new Vector2(x0, 0.04f), new Vector2(x0 + 0.112f, 0.22f), PanelSprite());
+            var bg = MakeImage(hud.transform, Color.white, new Vector2(x0, 0.085f), new Vector2(x0 + 0.112f, 0.245f), PanelSprite());
             btnBg[i] = bg;
             // yellow outline: Unity's Outline effect draws offset copies of the card BEHIND it, which gives a border around the edge.
             // (A child image would draw on top of the card and cover its colour.) Switched on only while the key is down.
@@ -591,16 +591,14 @@ public class GameManager : MonoBehaviour
             glow.effectDistance = new Vector2(P.ui.pressHighlight, -P.ui.pressHighlight);
             glow.enabled = false; btnGlow[i] = glow;
             // The panel is tinted by the food group: its white screen takes the colour, its dark frame stays dark.
-            // On the screen: the shape on top, the food name under it. The key letter sits in the dark base of the panel.
-            btnShape[i] = MakeImage(bg.transform, new Color(0.12f, 0.09f, 0.08f), new Vector2(0.14f, 0.55f), new Vector2(0.86f, 0.94f));
+            // Screen = the food picture (as big as it can be). Dark base = the food name. The key letter sits below the panel, outside it.
+            btnShape[i] = MakeImage(bg.transform, new Color(0.12f, 0.09f, 0.08f), new Vector2(0.12f, 0.33f), new Vector2(0.88f, 0.93f));
             btnShape[i].preserveAspect = true; btnShape[i].enabled = false;
-            btnName[i] = MakeText(bg.transform, "", 30, TextAnchor.MiddleCenter, Color.white, new Vector2(0.16f, 0.32f), new Vector2(0.80f, 0.56f));
-            Fit(btnName[i], 14, 30);
-            MakeText(bg.transform, SlotLabels[i], 34, TextAnchor.MiddleCenter, Color.white, new Vector2(0.2f, 0.01f), new Vector2(0.8f, 0.29f));
+            btnName[i] = MakeText(bg.transform, "", 28, TextAnchor.MiddleCenter, Color.white, new Vector2(0.06f, 0.03f), new Vector2(0.94f, 0.29f));
+            Fit(btnName[i], 12, 28);
+            MakeText(hud.transform, SlotLabels[i], 44, TextAnchor.MiddleCenter, Color.white, new Vector2(x0, 0.005f), new Vector2(x0 + 0.112f, 0.08f));
         }
 
-        // recipe strip: sits directly above the button row, so the eyes only hop a short way up and down.
-        // One card per ingredient: big shape, name under it, tick(s) overlaid on the shape. Cards are re-centred per order.
         // The strip is a rounded, translucent box that shrinks to fit the cards of the current order (see RefreshOrderBox).
         orderBox = new GameObject("RecipeStrip", typeof(RectTransform)); orderBox.transform.SetParent(hud.transform, false);
         orderRt = (RectTransform)orderBox.transform;
