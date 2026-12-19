@@ -1,6 +1,17 @@
 {
   "version": 1,
   "basePointsPerIngredient": 10,
+  "assets": {
+    "_comment": "Paths are relative to Assets/Resources, without the file extension.",
+    "backdrop": "Art/background",
+    "tiger": "Art/tiger",
+    "minibus": "Art/minibus",
+    "stallPlanks": "Art/floor_wood_planks",
+    "stallThatch": "Art/roof_thatch_center",
+    "buttonPanel": "Art/blank_panel",
+    "bgm": "Art/bgm_gamejam",
+    "font": "Fonts/LuckiestGuy-Regular"
+  },
   "buttonLayout": {
     "shufflePerCustomer": true,
     "shuffleWhen": "customerReachesFront",
@@ -51,76 +62,91 @@
   "ingredients": [
     {
       "id": "nasi",
+      "sprite": "Art/ing_nasi",
       "name": "Nasi (rice)",
       "group": "rice"
     },
     {
       "id": "nasi_biryani",
+      "sprite": "Art/ing_nasi_biryani",
       "name": "Nasi biryani",
       "group": "rice"
     },
     {
       "id": "ayam",
+      "sprite": "Art/ing_ayam",
       "name": "Ayam goreng",
       "group": "meat"
     },
     {
       "id": "daging",
+      "sprite": "Art/ing_daging",
       "name": "Daging (beef)",
       "group": "meat"
     },
     {
       "id": "mutton",
+      "sprite": "Art/ing_mutton",
       "name": "Mutton",
       "group": "meat"
     },
     {
       "id": "sotong",
+      "sprite": "Art/ing_sotong",
       "name": "Sotong (squid)",
       "group": "seafood"
     },
     {
       "id": "telur",
+      "sprite": "Art/ing_telur",
       "name": "Telur (egg)",
       "group": "egg"
     },
     {
       "id": "bendi",
+      "sprite": "Art/ing_bendi",
       "name": "Bendi (okra)",
       "group": "vegetable"
     },
     {
       "id": "cabbage",
+      "sprite": "Art/ing_cabbage",
       "name": "Cabbage",
       "group": "vegetable"
     },
     {
       "id": "papadam",
+      "sprite": "Art/ing_papadam",
       "name": "Papadam",
       "group": "side"
     },
     {
       "id": "kuah",
+      "sprite": "Art/ing_kuah",
       "name": "Kuah (curry gravy)",
       "group": "sauce"
     },
     {
       "id": "sambal",
+      "sprite": "Art/ing_sambal",
       "name": "Sambal",
       "group": "sauce"
     },
     {
       "id": "peria",
+      "sprite": "Art/ing_peria",
       "name": "Peria (bitter gourd)",
       "group": "vegetable"
     },
     {
       "id": "tandoori",
+      "sprite": "Art/ing_tandoori",
       "name": "Tandoori chicken",
       "group": "meat"
     },
     {
       "id": "lambshank",
+      "sprite": "Art/ing_lambshank",
       "name": "Lamb shank",
       "group": "meat"
     }
@@ -128,6 +154,7 @@
   "customers": [
     {
       "id": "kancil",
+      "sprite": "Art/kancil",
       "name": "Kancil (mouse-deer)",
       "trait": "jumpy",
       "patienceSeconds": 12,
@@ -163,6 +190,7 @@
     },
     {
       "id": "tenggiling",
+      "sprite": "Art/tenggiling",
       "name": "Tenggiling (pangolin)",
       "trait": "shy and forgiving",
       "patienceSeconds": 22,
@@ -198,6 +226,7 @@
     },
     {
       "id": "kenyalang",
+      "sprite": "Art/kenyalang",
       "name": "Kenyalang (hornbill)",
       "trait": "",
       "patienceSeconds": 15,
@@ -233,6 +262,7 @@
     },
     {
       "id": "memerang",
+      "sprite": "Art/memerang",
       "name": "Memerang (otter)",
       "trait": "",
       "patienceSeconds": 14,
@@ -271,6 +301,7 @@
     },
     {
       "id": "monyet_belanda",
+      "sprite": "Art/monyet_belanda",
       "name": "Monyet Belanda (proboscis monkey)",
       "trait": "",
       "patienceSeconds": 16,
@@ -309,6 +340,7 @@
     },
     {
       "id": "orang_utan",
+      "sprite": "Art/orang_utan",
       "name": "Orang Utan",
       "trait": "",
       "patienceSeconds": 20,
@@ -350,6 +382,7 @@
     },
     {
       "id": "beruang_madu",
+      "sprite": "Art/beruang_madu",
       "name": "Beruang Madu (sun bear)",
       "trait": "grumpy",
       "patienceSeconds": 18,
@@ -391,6 +424,7 @@
     },
     {
       "id": "tapir",
+      "sprite": "Art/tapir",
       "name": "Tapir",
       "trait": "big eater, patient",
       "patienceSeconds": 28,
@@ -437,6 +471,7 @@
   "superCustomers": [
     {
       "id": "oyen",
+      "sprite": "Art/oyen",
       "name": "Oyen (orange cat)",
       "trait": "super customer",
       "patienceSeconds": 10,

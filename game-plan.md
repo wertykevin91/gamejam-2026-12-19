@@ -6,6 +6,7 @@ Legend: **[PROPOSED]** = my suggested default, please approve or change. **[OPEN
 - Unity project at `C:\Users\User\claude-projects\My project`.
 - **Current phase: art polish.** The gameplay loop is working. Hand-drawn art is in (see section 2). The stall and the ingredient shapes are still placeholders. Sound is still generated in code.
 - Numbers live in `Assets/Resources/game-params.json`, text in `game-text.json`, customers and ingredients in `customers.json`. Edit those, not the code.
+- Asset paths also live in `customers.json`: each customer and ingredient has a `sprite` path, and an `assets` block holds the backdrop, tiger, minibus, stall textures, button panel, music and font. Paths are relative to `Assets/Resources`, with no file extension. A missing entry falls back to the old default path.
 
 ## 1. Technical
 - Built in Unity, exported as WebGL with an `index.html`; deployable and testable in a browser.
@@ -140,7 +141,8 @@ Legend: **[PROPOSED]** = my suggested default, please approve or change. **[OPEN
 - Top 15%: timer and score.
 - Middle: the customer line-up. The food stall is on the left.
 - Bottom 25%: the ingredient choices with their keyboard keys. Each shows a shape, the food name and the key.
-- A horizontal strip of shapes above the buttons shows the current order, so the player does not have to look away from the buttons. The shape of a pressed food gets a tick. No numbers and no names in the strip.
+- The 8 buttons use the painted `blank_panel.png`: the white screen is tinted by the food group, the dark frame stays dark, and the key letter sits in the dark base.
+- A horizontal strip of shapes above the buttons shows the current order, so the player does not have to look away from the buttons. It is a rounded box that is only as wide as the current order's pictures (size, gap, padding and corner radius are `ui.recipe*` in `game-params.json`). The shape of a pressed food gets a tick. No numbers and no names in the strip.
 - Order bubbles sit in one row above the line-up (dark card, dish name, patience bar).
 - A clock tick plays in the last 15 seconds.
 
@@ -154,7 +156,8 @@ Legend: **[PROPOSED]** = my suggested default, please approve or change. **[OPEN
 - The 8th key (P) plays the high 1 (high C). The plan listed only 7 notes for 8 keys.
 - Auto-serve: "ka-ching", which tells the player the next order is coming.
 - G (discard): paper crumpling.
-- Prototype: use free or placeholder tones until final sound is made.
+- Background music: `bgm_gamejam.wav` loops for the whole session, menu included. Path is `assets.bgm` in `customers.json`, volume is `audio.bgmVolume` in `game-params.json`. The file is 12.7 MB, so shorten it if the WebGL build gets too big.
+- Prototype: the key, serve and discard sounds are still generated in code until final sound is made.
 
 ## 9. Prototype checklist (stock assets)
 1. Menu with Classic, Endless and How to play, keyboard navigable.

@@ -30,11 +30,17 @@ using UnityEngine;
 {
     public float backdropY = 7f;          // world height of the painted background. Higher = the picture moves up, the road drops toward the customers.
 }
+[Serializable] public class AudioParams { public float bgmVolume = 0.35f; }
 [Serializable] public class UiParams
 {
     public float pressedScale = 0.88f;    // size of a button while its key is down (1 = normal)
     public float pressMinSeconds = 0.14f; // a quick tap still shows the pressed look for at least this long
     public float pressHighlight = 7f;     // thickness of the yellow outline around a pressed button
+    public float recipeCardSize = 120f;   // size of each food picture in the order strip (reference pixels, canvas is 1920x1080)
+    public float recipeCardGap = 6f;      // space between pictures
+    public float recipePadding = 9f;      // space between the pictures and the edge of the strip
+    public float recipeCorner = 22f;      // corner radius of the strip
+    public float recipeBoxBottom = 0.262f; // screen height of the strip's bottom edge (0.25 is the top of the button row)
     public float bubbleRowY = 0.755f;     // screen height of the row of order bubbles (0 = bottom, 1 = top). The top bar occupies 0.85 to 1.
 }
 
@@ -49,6 +55,7 @@ public class GameParams
     public EndlessParams endless = new EndlessParams();
     public SceneParams scene = new SceneParams();
     public UiParams ui = new UiParams();
+    public AudioParams audio = new AudioParams();
 
     public static GameParams Load()
     {

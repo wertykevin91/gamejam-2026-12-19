@@ -57,13 +57,13 @@ public class GameManager : MonoBehaviour
     Image buffBar, timerFill; Image[] btnBg = new Image[8], btnShape = new Image[8]; Text[] btnName = new Text[8];
     Dictionary<string, Sprite> shapes;
     Row[] rows = new Row[6]; Image crossImg;
-    GameObject orderBox;
+    GameObject orderBox; RectTransform orderRt;
     Sprite tickSprite, crossSprite, whiteSprite;
     Transform bubbleRoot;
     Transform oyenStar, busT; float busBounce; Sprite shadowSprite;
 
     // ---------- audio ----------
-    AudioSource audioSrc; AudioClip[] notes = new AudioClip[8]; AudioClip kaching, crumple, buzz, blip, fanfare, tickClip, tockClip;
+    AudioSource audioSrc, bgmSrc; AudioClip[] notes = new AudioClip[8]; AudioClip kaching, crumple, buzz, blip, fanfare, tickClip, tockClip;
     int lastTickSecond = -1;
     float serveAt = -1f;                 // when the finished order is served (-1 = nothing pending)
 
@@ -109,7 +109,7 @@ public class GameManager : MonoBehaviour
         if (data == null) { enabled = false; return; }
         ing = data.ingredients.ToDictionary(i => i.id);
         font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-        titleFont = Resources.Load<Font>("Fonts/LuckiestGuy-Regular");   // Luckiest Guy (Apache 2.0, Assets/ThirdParty/LuckiestGuy/LICENSE.txt)
+        titleFont = Resources.Load<Font>(data.assets.font);   // Luckiest Guy (Apache 2.0, Assets/ThirdParty/LuckiestGuy/LICENSE.txt)
         if (titleFont == null) titleFont = font;
         stage = Mathf.Clamp(PlayerPrefs.GetInt("classic_stage", 1), 1, 5);
         BuildSprites();
@@ -149,13 +149,43 @@ public class GameManager : MonoBehaviour
         };
     }
 
-    // Painted ingredient art (Resources/Art/ing_<id>.png) if present, otherwise the placeholder silhouette.
+    // Ingredient box: the painted panel (path in customers.json), or the plain white square if it is missing.
+    Sprite panelSprite;
+    Sprite PanelSprite()
+    {
+        if (panelSprite != null) return panelSprite;
+        var tex = Resources.Load<Texture2D>(data.assets.buttonPanel);
+        if (tex == null) return panelSprite = whiteSprite;
+        tex.filterMode = FilterMode.Bilinear; tex.wrapMode = TextureWrapMode.Clamp;
+        return panelSprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f);
+    }
+
+    // White rounded rectangle, nine-sliced, so one small texture gives any size with the same corner radius. Tint it with Image.color.
+    Sprite roundedSprite;
+    Sprite RoundedSprite()
+    {
+        if (roundedSprite != null) return roundedSprite;
+        const int N = 64, R = 24;       // texture size and its corner radius in texels
+        var t = new Texture2D(N, N, TextureFormat.RGBA32, false); var px = new Color[N * N];
+        for (int y = 0; y < N; y++)
+            for (int x = 0; x < N; x++)
+            {
+                float cx = Mathf.Clamp(x + 0.5f, R, N - R), cy = Mathf.Clamp(y + 0.5f, R, N - R);
+                float d = Mathf.Sqrt((x + 0.5f - cx) * (x + 0.5f - cx) + (y + 0.5f - cy) * (y + 0.5f - cy));
+                px[y * N + x] = new Color(1f, 1f, 1f, Mathf.Clamp01(R - d + 0.5f));   // 1 texel of anti-aliasing
+            }
+        t.SetPixels(px); t.Apply(); t.wrapMode = TextureWrapMode.Clamp; t.filterMode = FilterMode.Bilinear;
+        return roundedSprite = Sprite.Create(t, new Rect(0, 0, N, N), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(R, R, R, R));
+    }
+
+    // Painted ingredient art (the "sprite" path of the ingredient in customers.json) if present, otherwise the placeholder silhouette.
     Dictionary<string, Sprite> foodArt = new Dictionary<string, Sprite>();
+    string IngredientPath(string id) => ing != null && ing.TryGetValue(id, out var d) && !string.IsNullOrEmpty(d.sprite) ? d.sprite : "Art/ing_" + id;
     Sprite ShapeOf(string id)
     {
         if (!foodArt.TryGetValue(id, out var art))
         {
-            var tex = Resources.Load<Texture2D>("Art/ing_" + id);
+            var tex = Resources.Load<Texture2D>(IngredientPath(id));
             art = null;
             if (tex != null)
             {
@@ -252,6 +282,14 @@ public class GameManager : MonoBehaviour
         for (int i = 0; i < 8; i++) notes[i] = Sfx.Note(i);
         kaching = Sfx.Kaching(); crumple = Sfx.Crumple(); buzz = Sfx.Buzz(); blip = Sfx.Blip(); fanfare = Sfx.Fanfare();
         tickClip = Sfx.Tick(false); tockClip = Sfx.Tick(true);
+
+        // Background music: loops for the whole session (menu and game). Path and volume come from customers.json / game-params.json.
+        var bgm = Resources.Load<AudioClip>(data.assets.bgm);
+        if (bgm == null) { Debug.LogWarning("BGM not found at Resources/" + data.assets.bgm); return; }
+        bgmSrc = gameObject.AddComponent<AudioSource>();
+        bgmSrc.clip = bgm; bgmSrc.loop = true; bgmSrc.playOnAwake = false; bgmSrc.volume = Rules.P.audio.bgmVolume;
+        bgmSrc.ignoreListenerPause = true;
+        bgmSrc.Play();
     }
 
     void Play(AudioClip c, float vol = 1f) { if (c != null) audioSrc.PlayOneShot(c, vol); }
@@ -267,9 +305,9 @@ public class GameManager : MonoBehaviour
     }
 
     // Applies a tiling texture from Resources/Art to a primitive (tint stays white so the picture shows as drawn). No-op if the texture is missing.
-    void ApplyTexture(GameObject g, string artName, float tilesX, float tilesY, Color tint)
+    void ApplyTexture(GameObject g, string artPath, float tilesX, float tilesY, Color tint)
     {
-        var tex = Resources.Load<Texture2D>("Art/" + artName);
+        var tex = Resources.Load<Texture2D>(artPath);
         if (tex == null) return;
         tex.wrapMode = TextureWrapMode.Repeat; tex.filterMode = FilterMode.Bilinear;
         var m = g.GetComponent<Renderer>().material;
@@ -300,9 +338,9 @@ public class GameManager : MonoBehaviour
         cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = new Color(0.16f, 0.12f, 0.1f);
 
         var root = new GameObject("World").transform;
-        // Outdoor kampung street: one painted backdrop (Resources/Art/background.png) that always covers the screen.
+        // Outdoor kampung street: one painted backdrop (the "backdrop" path in customers.json) that always covers the screen.
         // Without the art, fall back to the old plain floor and wall so the scene is never an empty void.
-        if (!MakeBackdrop("background", root))
+        if (!MakeBackdrop(data.assets.backdrop, root))
         {
             Prim(PrimitiveType.Cube, "Floor", new Vector3(0, -0.1f, 2f), new Vector3(34, 0.2f, 14), new Color(0.78f, 0.7f, 0.55f), root);
             Prim(PrimitiveType.Cube, "BackWall", new Vector3(0, 4f, 7f), new Vector3(34, 10, 0.3f), new Color(0.95f, 0.88f, 0.7f), root);
@@ -313,11 +351,11 @@ public class GameManager : MonoBehaviour
         stall.rotation = Quaternion.Euler(0f, -35f, 0f);
         var wood = new Color(0.45f, 0.27f, 0.14f);
         // painted textures (Resources/Art): planks for the booth, thatch for the roof. Without them the flat colours stay.
-        ApplyTexture(Prim(PrimitiveType.Cube, "Counter", new Vector3(0f, 0.6f, 0f), new Vector3(2.4f, 1.2f, 1.8f), wood, stall), "floor_wood_planks", 2f, 1f, Color.white);
-        ApplyTexture(Prim(PrimitiveType.Cube, "CounterTop", new Vector3(0f, 1.22f, 0f), new Vector3(2.6f, 0.1f, 2f), new Color(0.62f, 0.4f, 0.22f), stall), "floor_wood_planks", 2f, 2f, new Color(1f, 0.92f, 0.8f));
-        ApplyTexture(Prim(PrimitiveType.Cube, "Roof", new Vector3(0f, 3.9f, 0f), new Vector3(3.8f, 0.2f, 2.6f), new Color(0.7f, 0.15f, 0.15f), stall), "roof_thatch_center", 3f, 2f, Color.white);
+        ApplyTexture(Prim(PrimitiveType.Cube, "Counter", new Vector3(0f, 0.6f, 0f), new Vector3(2.4f, 1.2f, 1.8f), wood, stall), data.assets.stallPlanks, 2f, 1f, Color.white);
+        ApplyTexture(Prim(PrimitiveType.Cube, "CounterTop", new Vector3(0f, 1.22f, 0f), new Vector3(2.6f, 0.1f, 2f), new Color(0.62f, 0.4f, 0.22f), stall), data.assets.stallPlanks, 2f, 2f, new Color(1f, 0.92f, 0.8f));
+        ApplyTexture(Prim(PrimitiveType.Cube, "Roof", new Vector3(0f, 3.9f, 0f), new Vector3(3.8f, 0.2f, 2.6f), new Color(0.7f, 0.15f, 0.15f), stall), data.assets.stallThatch, 3f, 2f, Color.white);
         for (int s = -1; s <= 1; s += 2)
-            ApplyTexture(Prim(PrimitiveType.Cylinder, "Post", new Vector3(s * 1.8f, 1.95f, 1.1f), new Vector3(0.14f, 1.95f, 0.14f), wood, stall), "floor_wood_planks", 1f, 3f, Color.white);
+            ApplyTexture(Prim(PrimitiveType.Cylinder, "Post", new Vector3(s * 1.8f, 1.95f, 1.1f), new Vector3(0.14f, 1.95f, 0.14f), wood, stall), data.assets.stallPlanks, 1f, 3f, Color.white);
         string[] potCols = { "c0392b", "e67e22", "27ae60", "f1c40f" };
         for (int i = 0; i < 4; i++)
         {
@@ -325,9 +363,9 @@ public class GameManager : MonoBehaviour
             Prim(PrimitiveType.Cylinder, "Pot" + i, new Vector3(-0.9f + i * 0.6f, 1.34f, 0.15f), new Vector3(0.45f, 0.12f, 0.45f), pc, stall);
         }
         // the tiger server stands on the floor beside the counter, nothing in front of him.
-        // Hand-drawn art (Resources/Art/tiger.png) if present, otherwise the old primitive tiger below.
+        // Hand-drawn art (the "tiger" path in customers.json) if present, otherwise the old primitive tiger below.
         var tigerWorldPos = stall.TransformPoint(new Vector3(1.55f, 0f, -0.3f));
-        var tigerArt = MakeBillboard("tiger", 3.4f, tigerWorldPos, root);
+        var tigerArt = MakeBillboard(data.assets.tiger, 3.4f, tigerWorldPos, root);
         var tiger = new GameObject("Tiger").transform; tiger.SetParent(stall, false);
         tiger.localPosition = new Vector3(1.55f, 0f, -0.3f);
         if (tigerArt != null) tiger.gameObject.SetActive(false);   // keep the primitive version built but hidden, as a fallback
@@ -353,7 +391,7 @@ public class GameManager : MonoBehaviour
 
         // Yellow minibus parked behind the front-of-line spot. Customers walk to its open sliding door and vanish into it.
         // 0.402 = where the open door's centre sits across the picture, so the door lines up with (DoorX, DoorZ).
-        var bus = MakeBillboard("minibus", 3.3f, new Vector3(DoorX, 0f, DoorZ + 0.3f), root, -60, 0.402f);
+        var bus = MakeBillboard(data.assets.minibus, 3.3f, new Vector3(DoorX, 0f, DoorZ + 0.3f), root, -60, 0.402f);
         if (bus != null) busT = bus.transform;
         // soft blob shadow under the tiger so he stands on the painted ground
         MakeShadow(new Vector3(tigerWorldPos.x, 0.03f, tigerWorldPos.z), 1.9f, 1.3f);
@@ -365,17 +403,17 @@ public class GameManager : MonoBehaviour
 
     // ---------- art swap helpers ----------
     // Flat picture standing in the 3D scene. Billboard = always faces the camera, but stays upright (no tilt), so the fixed 3D layout is untouched.
-    // Art lives in Resources/Art/<name>.png; if a file is missing the caller falls back to the old primitive art.
+    // Art paths come from customers.json (relative to Assets/Resources, no extension); if a file is missing the caller falls back to the old primitive art.
     class Billboard : MonoBehaviour
     {
         public Transform cam;
         void LateUpdate() { if (cam) transform.rotation = Quaternion.Euler(0f, cam.eulerAngles.y, 0f); }
     }
 
-    // Loads Art/<name>.png, or null. The sprite's pivot is bottom-centre so feet sit on the floor at the object's position.
-    Sprite LoadArt(string name, float pixelsPerUnit)
+    // Loads the picture at a Resources path (from customers.json), or null. The sprite's pivot is bottom-centre so feet sit on the floor at the object's position.
+    Sprite LoadArt(string path, float pixelsPerUnit)
     {
-        var tex = Resources.Load<Texture2D>("Art/" + name);
+        var tex = Resources.Load<Texture2D>(path);
         if (tex == null) return null;
         tex.filterMode = FilterMode.Bilinear; tex.wrapMode = TextureWrapMode.Clamp;
         return Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0f), pixelsPerUnit);
@@ -384,13 +422,13 @@ public class GameManager : MonoBehaviour
     // heightUnits = how tall the picture should be in world units. Returns the object, or null if the art is missing.
     // sortOrder: sprites are drawn in this order (higher = in front). pivotX: where along the picture's width the object's position sits
     // (0.5 = centre; the minibus uses its open door's position so the door lands exactly on the walk-to point).
-    GameObject MakeBillboard(string artName, float heightUnits, Vector3 pos, Transform parent, int sortOrder = 0, float pivotX = 0.5f)
+    GameObject MakeBillboard(string artPath, float heightUnits, Vector3 pos, Transform parent, int sortOrder = 0, float pivotX = 0.5f)
     {
-        var tex = Resources.Load<Texture2D>("Art/" + artName);
+        var tex = Resources.Load<Texture2D>(artPath);
         if (tex == null) return null;
         tex.filterMode = FilterMode.Bilinear; tex.wrapMode = TextureWrapMode.Clamp;
         var spr = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(pivotX, 0f), tex.height / heightUnits);
-        var go = new GameObject("Art_" + artName);
+        var go = new GameObject("Art_" + System.IO.Path.GetFileName(artPath));
         go.transform.SetParent(parent, false); go.transform.position = pos;
         var sr = go.AddComponent<SpriteRenderer>(); sr.sprite = spr; sr.sortingOrder = sortOrder;
         sr.sharedMaterial = SpriteMat();
@@ -402,12 +440,12 @@ public class GameManager : MonoBehaviour
 
     // Full-screen painted backdrop. Sized from the camera's field of view so it exactly fills the view at a fixed distance
     // behind everything, whatever the window shape. Cover-fit: it crops the picture's edges rather than stretching it.
-    GameObject MakeBackdrop(string artName, Transform parent)
+    GameObject MakeBackdrop(string artPath, Transform parent)
     {
-        var tex = Resources.Load<Texture2D>("Art/" + artName);
+        var tex = Resources.Load<Texture2D>(artPath);
         if (tex == null) return null;
         tex.filterMode = FilterMode.Bilinear; tex.wrapMode = TextureWrapMode.Clamp;
-        var go = new GameObject("Backdrop_" + artName);
+        var go = new GameObject("Backdrop_" + System.IO.Path.GetFileName(artPath));
         go.transform.SetParent(cam.transform, false);              // child of the camera, so it always fills the view
         float dist = 30f;
         go.transform.localPosition = new Vector3(0f, 0f, dist); go.transform.localRotation = Quaternion.identity;
@@ -544,7 +582,7 @@ public class GameManager : MonoBehaviour
         for (int i = 0; i < 8; i++)
         {
             float x0 = 0.03f + i * 0.1215f;
-            var bg = MakeImage(hud.transform, Color.white, new Vector2(x0, 0.04f), new Vector2(x0 + 0.112f, 0.22f));
+            var bg = MakeImage(hud.transform, Color.white, new Vector2(x0, 0.04f), new Vector2(x0 + 0.112f, 0.22f), PanelSprite());
             btnBg[i] = bg;
             // yellow outline: Unity's Outline effect draws offset copies of the card BEHIND it, which gives a border around the edge.
             // (A child image would draw on top of the card and cover its colour.) Switched on only while the key is down.
@@ -552,28 +590,34 @@ public class GameManager : MonoBehaviour
             glow.effectColor = new Color(1f, 0.92f, 0.1f, 1f); glow.useGraphicAlpha = false;
             glow.effectDistance = new Vector2(P.ui.pressHighlight, -P.ui.pressHighlight);
             glow.enabled = false; btnGlow[i] = glow;
-            // what you match on: the shape on top, the food name under it. The key is only a small badge at the bottom.
-            btnShape[i] = MakeImage(bg.transform, new Color(0.12f, 0.09f, 0.08f), new Vector2(0.12f, 0.5f), new Vector2(0.88f, 0.97f));
+            // The panel is tinted by the food group: its white screen takes the colour, its dark frame stays dark.
+            // On the screen: the shape on top, the food name under it. The key letter sits in the dark base of the panel.
+            btnShape[i] = MakeImage(bg.transform, new Color(0.12f, 0.09f, 0.08f), new Vector2(0.14f, 0.55f), new Vector2(0.86f, 0.94f));
             btnShape[i].preserveAspect = true; btnShape[i].enabled = false;
-            btnName[i] = MakeText(bg.transform, "", 30, TextAnchor.MiddleCenter, Color.white, new Vector2(0.02f, 0.25f), new Vector2(0.98f, 0.5f));
+            btnName[i] = MakeText(bg.transform, "", 30, TextAnchor.MiddleCenter, Color.white, new Vector2(0.16f, 0.32f), new Vector2(0.80f, 0.56f));
             Fit(btnName[i], 14, 30);
-            var badge = MakeImage(bg.transform, new Color(0.1f, 0.1f, 0.1f, 0.85f), new Vector2(0.3f, 0.03f), new Vector2(0.7f, 0.23f));
-            MakeText(badge.transform, SlotLabels[i], 32, TextAnchor.MiddleCenter, Color.white, Vector2.zero, Vector2.one);
+            MakeText(bg.transform, SlotLabels[i], 34, TextAnchor.MiddleCenter, Color.white, new Vector2(0.2f, 0.01f), new Vector2(0.8f, 0.29f));
         }
 
         // recipe strip: sits directly above the button row, so the eyes only hop a short way up and down.
         // One card per ingredient: big shape, name under it, tick(s) overlaid on the shape. Cards are re-centred per order.
+        // The strip is a rounded, translucent box that shrinks to fit the cards of the current order (see RefreshOrderBox).
         orderBox = new GameObject("RecipeStrip", typeof(RectTransform)); orderBox.transform.SetParent(hud.transform, false);
-        var ort = (RectTransform)orderBox.transform; ort.anchorMin = new Vector2(0.03f, 0.255f); ort.anchorMax = new Vector2(0.97f, 0.40f); ort.offsetMin = ort.offsetMax = Vector2.zero;
-        MakeImage(orderBox.transform, new Color(0.08f, 0.06f, 0.05f, 0.82f), Vector2.zero, Vector2.one);
-        boxTitle = MakeText(orderBox.transform, "", 30, TextAnchor.MiddleCenter, new Color(1f, 0.9f, 0.6f), new Vector2(0.02f, 0.3f), new Vector2(0.98f, 0.7f));
+        orderRt = (RectTransform)orderBox.transform;
+        orderRt.anchorMin = orderRt.anchorMax = new Vector2(0.5f, P.ui.recipeBoxBottom); orderRt.pivot = new Vector2(0.5f, 0f);
+        orderRt.anchoredPosition = Vector2.zero;
+        var obg = MakeImage(orderBox.transform, new Color(0.08f, 0.06f, 0.05f, 0.82f), Vector2.zero, Vector2.one, RoundedSprite());
+        obg.type = Image.Type.Sliced; obg.pixelsPerUnitMultiplier = 24f / Mathf.Max(1f, P.ui.recipeCorner);   // 24 = the corner radius baked into the texture
+        boxTitle = MakeText(orderBox.transform, "", 30, TextAnchor.MiddleCenter, new Color(1f, 0.9f, 0.6f), new Vector2(0.02f, 0.1f), new Vector2(0.98f, 0.9f));
         for (int i = 0; i < 6; i++)
         {
             var r = new Row();
             var card = new GameObject("Card" + i, typeof(RectTransform)); card.transform.SetParent(orderBox.transform, false);
-            var crt = (RectTransform)card.transform; crt.anchorMin = new Vector2(0, 0.04f); crt.anchorMax = new Vector2(0.14f, 0.96f); crt.offsetMin = crt.offsetMax = Vector2.zero;
+            var crt = (RectTransform)card.transform;
+            crt.anchorMin = crt.anchorMax = new Vector2(0f, 0.5f); crt.pivot = new Vector2(0f, 0.5f);
+            crt.sizeDelta = new Vector2(P.ui.recipeCardSize, P.ui.recipeCardSize);
             r.card = crt;
-            r.icon = MakeImage(card.transform, Color.white, new Vector2(0.02f, 0.04f), new Vector2(0.98f, 0.98f));
+            r.icon = MakeImage(card.transform, Color.white, new Vector2(0f, 0f), new Vector2(1f, 1f));
             r.icon.preserveAspect = true; r.icon.enabled = false;
             r.name = MakeText(card.transform, "", 24, TextAnchor.MiddleCenter, Color.white, new Vector2(0f, 0f), new Vector2(1f, 0.001f));   // kept empty: the name is not shown here (the button already has it)
             // ticks sit on the lower-right corner of the shape, right beside the food that was pressed
@@ -1007,10 +1051,10 @@ public class GameManager : MonoBehaviour
 
         // body
         Color col = sup ? new Color(1f, 0.55f, 0.1f) : Color.HSVToRGB(Mathf.Abs(def.id.GetHashCode() % 1000) / 1000f, 0.45f, 0.85f);
-        // Hand-drawn character (Resources/Art/<customer id>.png) if it exists; otherwise the old capsule.
+        // Hand-drawn character (the customer's "sprite" path in customers.json) if it exists; otherwise the old capsule.
         // Heights are in world units, tuned so a tall animal and a short one both read at a glance (tapir and orang utan are big, kancil is small).
         float artHeight = ArtHeight(def.id, sup);
-        var go = MakeBillboard(def.id, artHeight, new Vector3(SpawnX, 0f, 0.3f), null, 10);
+        var go = MakeBillboard(string.IsNullOrEmpty(def.sprite) ? "Art/" + def.id : def.sprite, artHeight, new Vector3(SpawnX, 0f, 0.3f), null, 10);
         if (go != null)
         {
             go.name = "Cust_" + def.id;
@@ -1089,9 +1133,11 @@ public class GameManager : MonoBehaviour
 
     void RefreshOrderBox(Cust c)
     {
+        float card = P.ui.recipeCardSize, gap = P.ui.recipeCardGap, pad = P.ui.recipePadding;
         if (c == null || c.leaving)
         {
             boxTitle.text = T.hud.waiting;
+            orderRt.sizeDelta = new Vector2(560f, card + 2f * pad);
             foreach (var r in rows) { r.name.text = ""; r.icon.enabled = false; r.tick1.enabled = r.tick2.enabled = false; r.card.gameObject.SetActive(false); }
             return;
         }
@@ -1109,16 +1155,14 @@ public class GameManager : MonoBehaviour
             for (int i = 0; i < n; i++)
                 if (!claimed[i] && c.ids[i] == selection[j]) { claimed[i] = true; mark[i] = 1; break; }
         }
-        // lay the n cards out centred across the strip
-        const float cardW = 0.14f, gap = 0.012f;
-        float startX = 0.5f - (n * cardW + (n - 1) * gap) / 2f;
+        // The box is exactly as wide as this order's cards, so it never takes more space than it needs.
+        orderRt.sizeDelta = new Vector2(n * card + (n - 1) * gap + 2f * pad, card + 2f * pad);
         for (int i = 0; i < 6; i++)
         {
             var r = rows[i];
             if (i >= n) { r.name.text = ""; r.icon.enabled = false; r.tick1.enabled = r.tick2.enabled = false; r.card.gameObject.SetActive(false); continue; }
             r.card.gameObject.SetActive(true);
-            float x0 = startX + i * (cardW + gap);
-            r.card.anchorMin = new Vector2(x0, 0.04f); r.card.anchorMax = new Vector2(x0 + cardW, 0.96f);
+            r.card.anchoredPosition = new Vector2(pad + i * (card + gap), 0f);
             r.icon.sprite = ShapeOf(c.ids[i]); r.icon.color = HasFoodArt(c.ids[i]) ? Color.white : GroupColor(ing[c.ids[i]].group); r.icon.enabled = true;
             r.tick1.enabled = mark[i] >= 1;
             r.tick2.enabled = mark[i] == 2;

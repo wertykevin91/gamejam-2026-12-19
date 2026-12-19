@@ -6,7 +6,22 @@ using UnityEngine;
 // ---- Data loaded from Resources/customers.json ----
 
 [Serializable] public class SlotDef { public int slot; public string key; public string note; }
-[Serializable] public class IngredientDef { public string id; public string name; public string group; }
+[Serializable] public class IngredientDef { public string id; public string sprite; public string name; public string group; }
+
+// Resource paths (relative to Assets/Resources, no extension) for everything that is not per-character.
+// The defaults below apply if an entry is missing from customers.json.
+[Serializable]
+public class AssetPaths
+{
+    public string backdrop = "Art/background";
+    public string tiger = "Art/tiger";
+    public string minibus = "Art/minibus";
+    public string stallPlanks = "Art/floor_wood_planks";
+    public string stallThatch = "Art/roof_thatch_center";
+    public string buttonPanel = "Art/blank_panel";
+    public string bgm = "Art/bgm_gamejam";
+    public string font = "Fonts/LuckiestGuy-Regular";
+}
 [Serializable] public class OrderDef { public string name; public string[] ingredients; }
 [Serializable] public class RewardDef { public string type; public float durationSeconds; public float multiplier; public string requiresMood; }
 
@@ -14,6 +29,7 @@ using UnityEngine;
 public class CustomerDef
 {
     public string id;
+    public string sprite;
     public string name;
     public string trait;
     public float patienceSeconds;
@@ -31,6 +47,7 @@ public class GameDataRoot
 {
     public int version;
     public int basePointsPerIngredient;
+    public AssetPaths assets = new AssetPaths();
     public SlotDef[] slots;
     public IngredientDef[] ingredients;
     public CustomerDef[] customers;
