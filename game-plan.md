@@ -1,0 +1,163 @@
+# Nasi Kandar Rush: Game Plan
+
+Legend: **[PROPOSED]** = my suggested default, please approve or change. **[OPEN]** = needs your decision.
+
+## 0. Project
+- Unity project at `C:\Users\User\claude-projects\My project`.
+- **Current phase: prototype.** Use stock Unity assets (primitives, free built-in shapes, placeholder audio) to test the gameplay loop. Final art and sound come later.
+
+## 1. Technical
+- Built in Unity, exported as WebGL with an `index.html`; deployable and testable in a browser.
+- Rendered in 3D, but gameplay is effectively 2D (no complex movement or rigging).
+- Light on size and performance: small textures, compressed audio, simple render pipeline, no bloat.
+- Saves stage progress (`PlayerPrefs`). Also save the endless-mode high score.
+- Read keys by physical position (Unity Input System key codes), not by letter, so other keyboard layouts work.
+- In the browser build, block Space and Backspace from scrolling or navigating the page. Unlock audio on the first key press in the menu.
+
+## 2. Art direction
+- 3D look. Setting: a nasi kandar restaurant, used as the background.
+- The server is a tiger. Customers are different animals native to Malaysia.
+- Prototype: capsules or cubes stand in for the tiger and customers, with simple coloured materials.
+
+## 3. Theme
+- Culturally Malaysian, focused on Malaysian food.
+- The player picks food ingredients as customers walk in.
+- Each customer's order must match their character.
+- Food choices share similar ingredients, so players get confused.
+- Keep ingredients halal-friendly (no pork or alcohol), as nasi kandar is closely tied to Muslim and mamak culture.
+- Animal-to-dish pairings, customer variables and the super customer are in section 3a below.
+
+### 3a. Ingredients, customers and Oyen **[PROPOSED]** (all values are starting points to tune in playtesting)
+
+**Ingredients and buttons** (all halal)
+- There are 13 ingredients in `customers.json`: nasi, nasi biryani, ayam goreng, daging (beef), mutton, sotong, telur, telur mata, bendi, cabbage, papadam, kuah and sambal. Each has a group (rice, meat, seafood, egg, vegetable, side, sauce).
+- Only 8 are on screen at a time. The **8 button slots are fixed**: the box position, the key and the sound never change.
+
+| Slot | Key | Note |
+|---|---|---|
+| 1 | Q | C |
+| 2 | W | b2 |
+| 3 | E | E |
+| 4 | R | F |
+| 5 | U | G |
+| 6 | I | b6 |
+| 7 | O | b7 |
+| 8 | P | high C |
+
+- **Which ingredient sits on which slot is shuffled for each customer**, when that customer reaches the front of the line. The player must read the labels each time instead of relying on muscle memory. The note stays with the slot, so a given ingredient sounds different from customer to customer.
+- Layout rule: the slots always contain every unique ingredient of the current order. The rest are decoys, taken first from the same group as an order ingredient (for example mutton or daging next to ayam, telur mata next to telur, nasi biryani next to nasi) and then from anything else. No duplicates on screen. This keeps similar-looking choices that cause confusion.
+- Repeat ingredients (for example nasi twice) use the same button pressed twice.
+- Ingredients you have not used in an order are still valid decoys, so every animal can have a different mix on screen.
+
+**Customer variables** (one data entry per animal, so you can tune each without touching code)
+- Patience: seconds the customer waits at the front of the line before leaving.
+- Happy bonus %: score modifier while happy (replaces the flat +10%).
+- Angry penalty %: score modifier while angry (replaces the flat -10%).
+- Base points: 10 points per ingredient in the order.
+- Min stage: the first stage in which the animal can appear.
+
+**Mood from patience:** happy for the first 50% of patience, neutral for the next 50%, angry after patience runs out. An angry customer leaves 50% of patience later, with 0 points. Patience starts counting when the customer reaches the front of the line, the same moment as the 5-second speed rule.
+
+**Customers**
+- All customer data (patience, happy/angry %, first stage, and orders) lives in `Assets/Resources/customers.json`. Edit that file to tune; the plan does not repeat the values.
+- Each animal has **2 possible orders**. One is picked at random when the customer spawns, so players cannot memorise by animal. Both orders for an animal share most ingredients, so the player has to read the bubble.
+- Animals: Kancil, Tenggiling, Kenyalang, Memerang, Monyet Belanda, Orang Utan, Beruang Madu, Tapir.
+- Later stages can multiply every patience value by a number below 1 (for example 1.0 for breakfast down to 0.7 for late night supper) as part of the difficulty ramp.
+
+**Super customer: Oyen (orange cat)**
+- Orders need **6 ingredients** (the big reward justifies it), with 2 possible orders, listed in `customers.json`. Patience 10 s, happy +25%, angry -25%.
+- Appears from stage 2, about 10% chance per new customer, never more than one on screen. Visibly special (golden glow or sparkle).
+- If Oyen is served correctly while happy, the player gets **Double Points for 10 seconds**: every order served in that window scores 2x (the doubling is applied after all the modifiers).
+- Serving Oyen while neutral gives just his normal points. Serving him angry gives his normal penalty. No buff in either case.
+- The buff shows as a countdown bar on the HUD. A second Oyen served happy during the buff resets it to 10 s (it does not stack). The buff pauses when the game is paused and ends when the round ends.
+
+## 4. Gameplay loop
+**Round and timer**
+- A timer counts down. The player scores points for each correctly completed order.
+- The round ends when the timer runs out.
+- Score at or above the round's threshold: advance to the next round. Below it: retry.
+
+**Orders and customers**
+- Up to 5 customers are visible. Each shows their order as a bubble above their head.
+- The ingredients for an order are shown when that customer is at the front of the line.
+- 8 ingredients are on screen at once. An order uses at most 6, and can repeat ingredients.
+- Prompts are keyed in using the ingredient keys (section 5).
+
+**Scoring** (all percentages are of the order's base points)
+| Event | Effect |
+|---|---|
+| Wrong ingredient keyed | -25% |
+| Discard current selection | -10% |
+| Ingredients keyed in the correct order | +10% |
+| Order served after more than 5 seconds | only 50% of points |
+| Customer happy / neutral / angry | +10% / 0% / -10% |
+
+- All modifiers are added together as percentages of base points, then applied once. Score for an order cannot go below 0.
+- The 5-second timer starts when the customer reaches the front of the line.
+- Customer mood goes happy → neutral → angry based on how long they have waited (for example, 0-10 s, 10-20 s, 20 s+). Tune in playtesting.
+- A wrong key is not added to the selection, so there is nothing to discard. The -25% is charged once per wrong key press.
+- Serving (Space) a wrong or incomplete selection gives 0 points and the customer walks away angry. no extra penalty
+- If the player chose a few items and made a mistake, they can discard the current selection (G) at the cost of 10% of base points.
+
+## 5. Controls
+| Input | Action |
+|---|---|
+| Q W E R U I O P | The 8 ingredients, laid out like piano keys |
+| Space | Serve to customer |
+| G | Discard current selection |
+| Backspace | Pause |
+
+- The menu is fully navigable by keyboard. Arrow keys to move, Enter to select, Backspace to go back (consistent with pause).
+
+## 6. Game modes
+**Classic**
+- Difficulty rises through food choices (easier stages need fewer ingredients per order), customer buffs and debuffs, and a higher points threshold in the same amount of time.
+- 5 stages, breakfast, brunch, lunch, dinner, late night supper
+
+**Endless**
+- Follows classic, but the points threshold keeps scaling.
+- Infinite rounds. Each completed round raises the threshold by 25%.
+- The player grinds for a high score only.
+- Note: 25% compounding becomes very hard after roughly 15 to 20 rounds. I assume that is intended.
+
+## 7. Menu and UI
+**Flow**
+- The game opens on a menu where the player picks Classic or Endless.
+- On selection, the menu fades out and the game UI fades in. The background is already loaded behind the menu. Customers start walking in when the stage starts.
+- Pause offers "end mode" or "reset":
+  - End mode shows Game Over, then returns straight to the main menu.
+  - Reset restarts the stage.
+  - Both ask the player to confirm first.
+
+**Screen layout**
+- Top 15%: timer and score.
+- Middle: the customer line-up. The food stall is on the left.
+- Bottom 25%: the ingredient choices with their keyboard keys.
+- Right side: a box listing the ingredients the current order needs.
+
+**Feedback marks in the order box**
+- Correct ingredient in the correct position: double blue tick.
+- Correct ingredient in the wrong position: single green tick.
+- Wrong ingredient: a red cross. Colour-blind players can still tell the marks apart by shape (double tick, single tick, cross).
+
+## 8. Sound
+- Every key press makes a nice, punchy sound, so the player knows which key they pressed.
+- Ingredient keys map to notes: 1, b2, 3, 4, 5, b6, b7, starting with 1 = C.
+- The 8th key (P) plays the high 1 (high C). The plan listed only 7 notes for 8 keys.
+- Space (serve): "ka-ching".
+- G (discard): paper crumpling.
+- Prototype: use free or placeholder tones until final sound is made.
+
+## 9. Prototype checklist (stock assets)
+1. Menu with Classic and Endless, keyboard navigable.
+2. Background scene, a stall, a tiger and customer placeholders.
+3. 8 ingredient keys with sound and on-screen labels.
+4. Order generation, the line of up to 5 customers, and the order bubble.
+5. Scoring, timer, thresholds and the pause menu.
+6. Progress saving.
+7. WebGL build that runs from `index.html`.
+
+## Open questions summary
+1. Oyen's buff: confirm it lasts 10 seconds and doubles every order served in that time (section 3a).
+2. Classic mode: round length per stage and the ending (the 5 stages are set).
+3. Approve or change each **[PROPOSED]** default above.

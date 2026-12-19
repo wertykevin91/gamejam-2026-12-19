@@ -1,0 +1,163 @@
+{
+  "version": 1,
+  "basePointsPerIngredient": 10,
+  "buttonLayout": {
+    "shufflePerCustomer": true,
+    "shuffleWhen": "customerReachesFront",
+    "rule": "Fill the 8 slots with every unique ingredient of the current order, then add decoys (same group as an order ingredient first, then any other) until 8 are shown. No duplicates. Shuffle the result across the slots."
+  },
+  "slots": [
+    { "slot": 1, "key": "Q", "note": "C" },
+    { "slot": 2, "key": "W", "note": "b2" },
+    { "slot": 3, "key": "E", "note": "E" },
+    { "slot": 4, "key": "R", "note": "F" },
+    { "slot": 5, "key": "U", "note": "G" },
+    { "slot": 6, "key": "I", "note": "b6" },
+    { "slot": 7, "key": "O", "note": "b7" },
+    { "slot": 8, "key": "P", "note": "high C" }
+  ],
+  "ingredients": [
+    { "id": "nasi",         "name": "Nasi (rice)",            "group": "rice" },
+    { "id": "nasi_biryani", "name": "Nasi biryani",           "group": "rice" },
+    { "id": "ayam",         "name": "Ayam goreng",            "group": "meat" },
+    { "id": "daging",       "name": "Daging (beef)",          "group": "meat" },
+    { "id": "mutton",       "name": "Mutton",                 "group": "meat" },
+    { "id": "sotong",       "name": "Sotong (squid)",         "group": "seafood" },
+    { "id": "telur",        "name": "Telur (egg)",            "group": "egg" },
+    { "id": "telur_mata",   "name": "Telur mata (fried egg)", "group": "egg" },
+    { "id": "bendi",        "name": "Bendi (okra)",           "group": "vegetable" },
+    { "id": "cabbage",      "name": "Cabbage",                "group": "vegetable" },
+    { "id": "papadam",      "name": "Papadam",                "group": "side" },
+    { "id": "kuah",         "name": "Kuah (curry gravy)",     "group": "sauce" },
+    { "id": "sambal",       "name": "Sambal",                 "group": "sauce" }
+  ],
+  "customers": [
+    {
+      "id": "kancil",
+      "name": "Kancil (mouse-deer)",
+      "trait": "jumpy",
+      "patienceSeconds": 12,
+      "happyBonusPercent": 15,
+      "angryPenaltyPercent": 15,
+      "minStage": 1,
+      "orders": [
+        { "name": "Nasi Telur Bendi", "ingredients": ["nasi", "telur", "bendi"] },
+        { "name": "Nasi Kuah Bendi",  "ingredients": ["nasi", "kuah", "bendi"] }
+      ]
+    },
+    {
+      "id": "tenggiling",
+      "name": "Tenggiling (pangolin)",
+      "trait": "shy and forgiving",
+      "patienceSeconds": 22,
+      "happyBonusPercent": 5,
+      "angryPenaltyPercent": 5,
+      "minStage": 1,
+      "orders": [
+        { "name": "Nasi Kuah Telur", "ingredients": ["nasi", "kuah", "telur"] },
+        { "name": "Nasi Ayam Kuah",  "ingredients": ["nasi", "ayam", "kuah"] }
+      ]
+    },
+    {
+      "id": "kenyalang",
+      "name": "Kenyalang (hornbill)",
+      "trait": "",
+      "patienceSeconds": 15,
+      "happyBonusPercent": 10,
+      "angryPenaltyPercent": 10,
+      "minStage": 1,
+      "orders": [
+        { "name": "Nasi Sotong Sambal", "ingredients": ["nasi", "sotong", "sambal"] },
+        { "name": "Nasi Telur Mata Sambal",  "ingredients": ["nasi", "telur_mata", "sambal"] }
+      ]
+    },
+    {
+      "id": "memerang",
+      "name": "Memerang (otter)",
+      "trait": "",
+      "patienceSeconds": 14,
+      "happyBonusPercent": 12,
+      "angryPenaltyPercent": 12,
+      "minStage": 2,
+      "orders": [
+        { "name": "Nasi Sotong Telur Bendi", "ingredients": ["nasi", "sotong", "telur", "bendi"] },
+        { "name": "Nasi Sotong Cabbage Papadam",  "ingredients": ["nasi", "sotong", "cabbage", "papadam"] }
+      ]
+    },
+    {
+      "id": "monyet_belanda",
+      "name": "Monyet Belanda (proboscis monkey)",
+      "trait": "",
+      "patienceSeconds": 16,
+      "happyBonusPercent": 10,
+      "angryPenaltyPercent": 10,
+      "minStage": 2,
+      "orders": [
+        { "name": "Nasi Ayam Kuah Bendi",   "ingredients": ["nasi", "ayam", "kuah", "bendi"] },
+        { "name": "Nasi Biryani Mutton Kuah Papadam", "ingredients": ["nasi_biryani", "mutton", "kuah", "papadam"] }
+      ]
+    },
+    {
+      "id": "orang_utan",
+      "name": "Orang Utan",
+      "trait": "",
+      "patienceSeconds": 20,
+      "happyBonusPercent": 8,
+      "angryPenaltyPercent": 15,
+      "minStage": 3,
+      "orders": [
+        { "name": "Nasi Ayam Telur Sambal Bendi",   "ingredients": ["nasi", "ayam", "telur", "sambal", "bendi"] },
+        { "name": "Nasi Biryani Mutton Telur Mata Cabbage Sambal", "ingredients": ["nasi_biryani", "mutton", "telur_mata", "cabbage", "sambal"] }
+      ]
+    },
+    {
+      "id": "beruang_madu",
+      "name": "Beruang Madu (sun bear)",
+      "trait": "grumpy",
+      "patienceSeconds": 18,
+      "happyBonusPercent": 10,
+      "angryPenaltyPercent": 20,
+      "minStage": 3,
+      "orders": [
+        { "name": "Nasi Daging Kuah Sambal",        "ingredients": ["nasi", "daging", "daging", "kuah", "sambal"] },
+        { "name": "Nasi Biryani Mutton Mutton Kuah Papadam", "ingredients": ["nasi_biryani", "mutton", "mutton", "kuah", "papadam"] }
+      ]
+    },
+    {
+      "id": "tapir",
+      "name": "Tapir",
+      "trait": "big eater, patient",
+      "patienceSeconds": 28,
+      "happyBonusPercent": 15,
+      "angryPenaltyPercent": 10,
+      "minStage": 4,
+      "orders": [
+        { "name": "Nasi Berlauk Penuh",   "ingredients": ["nasi", "nasi", "daging", "ayam", "kuah", "bendi"] },
+        { "name": "Nasi Biryani Berlauk Penuh",  "ingredients": ["nasi_biryani", "nasi_biryani", "mutton", "ayam", "kuah", "papadam"] }
+      ]
+    }
+  ],
+  "superCustomers": [
+    {
+      "id": "oyen",
+      "name": "Oyen (orange cat)",
+      "trait": "super customer",
+      "patienceSeconds": 10,
+      "happyBonusPercent": 25,
+      "angryPenaltyPercent": 25,
+      "minStage": 2,
+      "spawnChancePercent": 10,
+      "maxOnScreen": 1,
+      "orders": [
+        { "name": "Nasi Oyen Special",  "ingredients": ["nasi", "ayam", "sotong", "telur", "kuah", "sambal"] },
+        { "name": "Nasi Oyen Biryani", "ingredients": ["nasi_biryani", "mutton", "sotong", "telur_mata", "kuah", "papadam"] }
+      ],
+      "reward": {
+        "type": "doublePoints",
+        "durationSeconds": 10,
+        "multiplier": 2,
+        "requiresMood": "happy"
+      }
+    }
+  ]
+}

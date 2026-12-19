@@ -1,0 +1,51 @@
+pre.
+	- this is a unity project that lives in C:\Users\User\claude-projects\My project
+1. technical
+	- game needs to have index.html and be deployable and testable from a browser.
+	- game needs to be built on unity.
+	- game displays in 3D, but is effectually 2D as the gameplay is not 3D (no need for complicated movements/rigging)
+	- game needs to run efficiently on web browser, so small sizes and no bloat
+	- game needs to save stage progress
+2. art direction
+	- 3D. setting in a nasi kandar restaurant as the background
+	- the server is a tiger, customers are different animals native to malaysia.
+3. theme
+	- culturally malaysian
+	- focus is malaysian food
+	- the game is essentially player selecting food ingredients for food as customers walk in. 
+	- the customers's order needs to match their character
+	- food choices should also have similar ingredients so that players will get confused.
+4. gameplay loop
+	- player presses buttons on the keyboard that corresponds to the prompt being shown.
+	- a timer counts down and player gains more points as the prompts are being keyed in successfully.
+	- player loses points equivalent to 25% or the base points of that order if they key in the wrong ingredients
+	- player gains only 50% of points if they take more than 5 seconds
+	- stage ends when timer runs out.
+	- if player succeeds in fulfilling or exceeding the points threshold, player progresses to next round. if not, try again.
+	- there are a maximum of 8 items on screen at once, and the player needs to choose at most 6 at once.
+	- 10% extra points if the player keys in the item in order, so the sequence matters for more points
+	- up to 5 customer is visible on screen with their intended order as a bubble above their head.
+	- ingredients for the order are displayed when the customer is at the front of the line.
+	- If a player has chosen a few items and realizes they made a mistake, they can discard the current selection, but at the cost of losing points equivalent to 10% of base points of the order.
+	- customer happiness transitions from happy to neutral to angry. corresponds to 10% more points, 0%, and -10%.
+	- orders can have repeat ingredients
+5. control scheme
+	- 8 ingredients corresponds to 8 keys, Q,W,E,R,U,I,O,P like a piano. Space to serve to customer. Discard is G
+	- Backspace to pause
+	- menu needs to be fully navigable by keyboard
+6. game modes
+	- classic
+		- difficulty increases via food choices (meaning that easier stages have less ingredients needed to complete the food order), customer buffs/debuffs, and a higher points needed to be achieved in the same amount of time
+	- endless
+		- follows classic, except for the points needed to achieved will continue to scale endlessly
+		- infinite rounds, but every time the player completes a round, the points needed to succeed increments by 25%
+		= player grinds for points highscore only.
+7. menu/ui
+	- player enters to a menu to choose classic or endless.
+	- player enters their choice and immediately the menu phases out and the game ui phases in. meaning the game background is already loaded in the back. customer starts walking in when stage starts.
+	- when player presses pause button, they can choose to end mode or reset, which will show game over and immediately transition to main menu again or restart the stage. reconfirm the action.
+	- the ingredients choices and corresponding keyboard button is at the bottom 25% of the screen. top 15% of the screen is the timer and score. middle is where the customer lines up to the food stall. food stall is on the left.
+	- on the right side, is a box that shows the ingredients that is needed. if player presses the correct item at the correct sequence, double blue tick. if correct ingredient but out of order, single green tick.
+8. sounds
+	- each button presses need to make a nice punchy sound so that player knows which button they have presses.
+	- the ingredients button should map to 1 – b2 – 3 – 4 – 5 – b6 – b7. start with 1 being C. spacebar maps to kaching. discard is paper crumpling sound.
