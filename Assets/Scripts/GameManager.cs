@@ -47,7 +47,7 @@ public class GameManager : MonoBehaviour
     Dictionary<string, IngredientDef> ing;
 
     // ---------- scene/ui refs ----------
-    Camera cam; Canvas canvas; RectTransform canvasRect; Font font; Material baseMat;
+    Camera cam; Canvas canvas; RectTransform canvasRect; Font font; Material baseMat, spriteMat;
     CanvasGroup hudGroup, panelGroup;
     GameObject panelRoot;
     Text panelTitle, panelSub; Text[] panelItems = new Text[4];
@@ -286,9 +286,13 @@ public class GameManager : MonoBehaviour
             ColorUtility.TryParseHtmlString("#" + potCols[i], out var pc);
             Prim(PrimitiveType.Cylinder, "Pot" + i, new Vector3(-0.9f + i * 0.6f, 1.34f, 0.15f), new Vector3(0.45f, 0.12f, 0.45f), pc, stall);
         }
-        // the tiger server stands on the floor beside the counter, nothing in front of him
+        // the tiger server stands on the floor beside the counter, nothing in front of him.
+        // Hand-drawn art (Resources/Art/tiger.png) if present, otherwise the old primitive tiger below.
+        var tigerWorldPos = stall.TransformPoint(new Vector3(1.55f, 0f, -0.3f));
+        var tigerArt = MakeBillboard("tiger", 3.4f, tigerWorldPos, root);
         var tiger = new GameObject("Tiger").transform; tiger.SetParent(stall, false);
         tiger.localPosition = new Vector3(1.55f, 0f, -0.3f);
+        if (tigerArt != null) tiger.gameObject.SetActive(false);   // keep the primitive version built but hidden, as a fallback
         var orange = new Color(0.95f, 0.55f, 0.1f); var dark = new Color(0.1f, 0.07f, 0.05f); var cream = new Color(0.98f, 0.92f, 0.8f);
         Prim(PrimitiveType.Capsule, "Body", new Vector3(0f, 1f, 0f), new Vector3(0.95f, 1f, 0.8f), orange, tiger);
         for (int i = 0; i < 3; i++)   // stripes: thin discs just wider than the body
@@ -332,6 +336,38 @@ public class GameManager : MonoBehaviour
         // Oyen's marker star (moved onto Oyen when he is in line)
         var star = Prim(PrimitiveType.Cube, "OyenStar", Vector3.zero, Vector3.one * 0.35f, new Color(1f, 0.85f, 0.2f), root);
         star.SetActive(false); oyenStar = star.transform;
+    }
+
+    // ---------- art swap helpers ----------
+    // Flat picture standing in the 3D scene. Billboard = always faces the camera, but stays upright (no tilt), so the fixed 3D layout is untouched.
+    // Art lives in Resources/Art/<name>.png; if a file is missing the caller falls back to the old primitive art.
+    class Billboard : MonoBehaviour
+    {
+        public Transform cam;
+        void LateUpdate() { if (cam) transform.rotation = Quaternion.Euler(0f, cam.eulerAngles.y, 0f); }
+    }
+
+    // Loads Art/<name>.png, or null. The sprite's pivot is bottom-centre so feet sit on the floor at the object's position.
+    Sprite LoadArt(string name, float pixelsPerUnit)
+    {
+        var tex = Resources.Load<Texture2D>("Art/" + name);
+        if (tex == null) return null;
+        tex.filterMode = FilterMode.Bilinear; tex.wrapMode = TextureWrapMode.Clamp;
+        return Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0f), pixelsPerUnit);
+    }
+
+    // heightUnits = how tall the picture should be in world units. Returns the object, or null if the art is missing.
+    GameObject MakeBillboard(string artName, float heightUnits, Vector3 pos, Transform parent)
+    {
+        var tex = Resources.Load<Texture2D>("Art/" + artName);
+        if (tex == null) return null;
+        var spr = LoadArt(artName, tex.height / heightUnits);
+        var go = new GameObject("Art_" + artName);
+        go.transform.SetParent(parent, false); go.transform.position = pos;
+        var sr = go.AddComponent<SpriteRenderer>(); sr.sprite = spr;
+        sr.sharedMaterial = spriteMat != null ? spriteMat : (spriteMat = Resources.Load<Material>("SpriteLit"));
+        var bb = go.AddComponent<Billboard>(); bb.cam = cam.transform;
+        return go;
     }
 
     // ----- UI helpers -----
